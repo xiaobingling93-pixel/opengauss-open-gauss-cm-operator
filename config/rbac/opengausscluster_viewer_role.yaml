@@ -1,0 +1,27 @@
+# permissions for end users to view opengaussclusters.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/name: clusterrole
+    app.kubernetes.io/instance: opengausscluster-viewer-role
+    app.kubernetes.io/component: rbac
+    app.kubernetes.io/created-by: opengausscluster
+    app.kubernetes.io/part-of: opengausscluster
+    app.kubernetes.io/managed-by: kustomize
+  name: opengausscluster-viewer-role
+rules:
+- apiGroups:
+  - gaussdb.gaussdb.middleware.cmos.cn
+  resources:
+  - opengaussclusters
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - gaussdb.gaussdb.middleware.cmos.cn
+  resources:
+  - opengaussclusters/status
+  verbs:
+  - get

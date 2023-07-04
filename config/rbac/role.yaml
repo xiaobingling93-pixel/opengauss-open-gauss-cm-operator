@@ -1,0 +1,32 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: manager-role
+rules:
+- apiGroups:
+  - gaussdb.gaussdb.middleware.cmos.cn
+  resources:
+  - opengaussclusters
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - gaussdb.gaussdb.middleware.cmos.cn
+  resources:
+  - opengaussclusters/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - gaussdb.gaussdb.middleware.cmos.cn
+  resources:
+  - opengaussclusters/status
+  verbs:
+  - get
+  - patch
+  - update

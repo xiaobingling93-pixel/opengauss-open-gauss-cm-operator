@@ -1,0 +1,31 @@
+# permissions for end users to edit opengaussclusters.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/name: clusterrole
+    app.kubernetes.io/instance: opengausscluster-editor-role
+    app.kubernetes.io/component: rbac
+    app.kubernetes.io/created-by: opengausscluster
+    app.kubernetes.io/part-of: opengausscluster
+    app.kubernetes.io/managed-by: kustomize
+  name: opengausscluster-editor-role
+rules:
+- apiGroups:
+  - gaussdb.gaussdb.middleware.cmos.cn
+  resources:
+  - opengaussclusters
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - gaussdb.gaussdb.middleware.cmos.cn
+  resources:
+  - opengaussclusters/status
+  verbs:
+  - get

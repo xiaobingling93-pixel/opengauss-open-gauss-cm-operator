@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ROOT>
+    <CLUSTER>
+        <PARAM name="clusterName" value="{clusterName}" />
+        <PARAM name="nodeNames" value="{nodeNames}" />
+        <PARAM name="gaussdbAppPath" value="/opengauss/cluster/app" />
+        <PARAM name="gaussdbLogPath" value="/opengauss/cluster/log" />
+        <PARAM name="tmpMppdbPath" value="/opengauss/cluster/tmp" />
+        <PARAM name="gaussdbToolPath" value="/opengauss/cluster/tool" />
+        <PARAM name="corePath" value="/opengauss/cluster/corefile" />
+        <PARAM name="backIp1s" value="{POD_IP_1},{POD_IP_2},{POD_IP_3},{POD_IP_4},{POD_IP_5},{POD_IP_6}"/>
+    </CLUSTER>
+
+
+    <DEVICELIST>
+        <DEVICE sn="100001">
+            <PARAM name="name" value="{name1}"/>
+            <PARAM name="backIp1" value="{POD_IP_1}"/>
+            <PARAM name="sshIp1" value="{POD_IP_1}"/>
+            <PARAM name="azName" value="AZ1"/>
+            <PARAM name="azPriority" value="1"/>
+            <PARAM name="cmsNum" value="1"/>
+            <PARAM name="cmServerPortBase" value="20000"/>
+            <PARAM name="cmServerListenIp1" value="{POD_IP_4},{POD_IP_5},{POD_IP_6}"/>
+            <PARAM name="cmServerHaIp1" value="{POD_IP_4},{POD_IP_5},{POD_IP_6}"/>
+            <PARAM name="cmServerlevel" value="1"/>
+            <PARAM name="cmServerRelation" value="{name4},{name5},{name6}"/>
+            <PARAM name="cmDir" value="/opengauss/cluster/cm"/>
+            <PARAM name="dataNum" value="1"/>
+            <PARAM name="dataPortBase" value="5432"/>
+            <PARAM name="cmServerPortStandby" value="5432"/>
+            <PARAM name="cmServerPortDummyStandby" value="5432"/>
+            <PARAM name="dataNode1" value="/opengauss/cluster/datanode/dn1,{name2},/opengauss/cluster/datanode/dn1,{name3},/opengauss/cluster/datanode/dn1" />
+        </DEVICE>
+        <DEVICE sn="100002">
+            <PARAM name="name" value="{name2}"/>
+            <PARAM name="backIp1" value="{POD_IP_2}"/>
+            <PARAM name="sshIp1" value="{POD_IP_2}"/>
+            <PARAM name="azName" value="AZ1"/>
+            <PARAM name="azPriority" value="1"/>
+            <PARAM name="cmServerPortStandby" value="20000"/>
+            <PARAM name="cmDir" value="/opengauss/cluster/cm"/>
+        </DEVICE>
+        <DEVICE sn="100003">
+            <PARAM name="name" value="{name3}"/>
+            <PARAM name="backIp1" value="{POD_IP_3}"/>
+            <PARAM name="sshIp1" value="{POD_IP_3}"/>
+            <PARAM name="azName" value="AZ1"/>
+            <PARAM name="azPriority" value="1"/>
+            <PARAM name="cmServerPortStandby" value="20000"/>
+            <PARAM name="cmDir" value="/opengauss/cluster/cm"/>
+        </DEVICE>
+        <DEVICE sn="100004">
+            <PARAM name="name" value="{name4}"/>
+            <PARAM name="backIp1" value="{POD_IP_4}"/>
+            <PARAM name="sshIp1" value="{POD_IP_4}"/>
+            <PARAM name="azName" value="AZ1"/>
+            <PARAM name="azPriority" value="1"/>
+            <PARAM name="cmDir" value="/opengauss/cluster/cm"/>
+        </DEVICE>
+        <DEVICE sn="100005">
+            <PARAM name="name" value="{name5}"/>
+            <PARAM name="backIp1" value="{POD_IP_5}"/>
+            <PARAM name="sshIp1" value="{POD_IP_5}"/>
+            <PARAM name="azName" value="AZ1"/>
+            <PARAM name="azPriority" value="1"/>
+            <PARAM name="cmDir" value="/opengauss/cluster/cm"/>
+        </DEVICE>
+        <DEVICE sn="100006">
+            <PARAM name="name" value="{name6}"/>
+            <PARAM name="backIp1" value="{POD_IP_6}"/>
+            <PARAM name="sshIp1" value="{POD_IP_6}"/>
+            <PARAM name="azName" value="AZ1"/>
+            <PARAM name="azPriority" value="1"/>
+            <PARAM name="cmDir" value="/opengauss/cluster/cm"/>
+        </DEVICE>
+    </DEVICELIST>
+</ROOT>

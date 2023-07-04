@@ -1,0 +1,4 @@
+## Append samples of your project ##
+resources:
+- gaussdb_v1_opengausscluster.yaml
+#+kubebuilder:scaffold:manifestskustomizesamples
