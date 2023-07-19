@@ -1010,6 +1010,7 @@ func SetPodsLabelsByType(gs *gsv1.OpenGaussCluster, podType string) map[string]s
 }
 
 func NewCmsService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
+	policyPreferDualStack := v1.IPFamilyPolicyPreferDualStack
 	return &v1.Service{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getCmsSvcName(gs.Name, ord),
@@ -1019,7 +1020,8 @@ func NewCmsService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
 			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.ServiceSpec{
-			Selector: setServicesLabels(gs, util.PodTypeCMS, ord),
+			IPFamilyPolicy: &policyPreferDualStack,
+			Selector:       setServicesLabels(gs, util.PodTypeCMS, ord),
 			Ports: []v1.ServicePort{
 				{
 					Port: 80,
@@ -1090,6 +1092,7 @@ func setPersistentVolumeSource(gs *gsv1.OpenGaussCluster) v1.PersistentVolumeSou
 }
 
 func NewDbService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
+	policyPreferDualStack := v1.IPFamilyPolicyPreferDualStack
 	return &v1.Service{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getDbSvcName(gs.Name, ord),
@@ -1099,9 +1102,10 @@ func NewDbService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
 			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.ServiceSpec{
-			Ports:    setPorts(gs, ord),
-			Selector: setServicesLabels(gs, util.PodTypeDB, ord),
-			Type:     setServiceSpecType(gs.Spec.NetworkType),
+			Ports:          setPorts(gs, ord),
+			Selector:       setServicesLabels(gs, util.PodTypeDB, ord),
+			Type:           setServiceSpecType(gs.Spec.NetworkType),
+			IPFamilyPolicy: &policyPreferDualStack,
 		},
 	}
 }
