@@ -4,23 +4,484 @@ import (
 	"fmt"
 	"io/ioutil"
 	v1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
+	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
-	nativeClient "openGauss-operator/internal/client"
+	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
 	"strconv"
 )
 
-type RcSvc struct {
-	K8sClient nativeClient.K8sClient
+var _ ClusterManagementInterface = &ClusterManagement{}
+
+type ClusterManagementInterface interface {
+	ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
 }
 
-func (r *RcSvc) FixedNode(gs *gsv1.OpenGaussCluster, pod *v1.Pod) error {
+type ClusterManagement struct {
+	K8sClient customClient.K8sClient
+}
 
-	ord, err := GetPodOrdinal(pod)
+func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error {
+
+	// Reconcile Pvc/Pv
+	if err := r.reconcilePvAndPvc(gs); err != nil {
+		return err
+	}
+
+	// Reconcile ConfigMap
+	if err := r.reconcileConfigMap(gs); err != nil {
+		return err
+	}
+
+	// Reconcile Service
+	if err := r.reconcileAllTypeService(gs); err != nil {
+		return err
+	}
+
+	// Reconcile Pod
+	if err := r.reconcileAllTypePod(gs); err != nil {
+		return err
+	}
+
+	// Reconcile Change
+	if err := r.reconcileChange(gs); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileChange(gs *gsv1.OpenGaussCluster) error {
+
+	// Reconcile BackupRecovery
+	if err := r.reconcileBackupRecovery(gs); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileBackupRecovery(gs *gsv1.OpenGaussCluster) error {
+
+	// Reconcile CronBackup
+	if err := r.reconcileCronBackup(gs); err != nil {
+		return err
+	}
+
+	//// Reconcile Backup
+	//if err := r.reconcileBackup(gs); err != nil {
+	//	return err
+	//}
+	//
+	//// Reconcile Recovery
+	//if err := r.reconcileRecovery(gs); err != nil {
+	//	return err
+	//}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileCronBackup(gs *gsv1.OpenGaussCluster) error {
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileAllTypePod(gs *gsv1.OpenGaussCluster) error {
+
+	architecture := gs.Spec.Architecture
+	gsStatus := &gsv1.OpenGaussClusterStatus{}
+
+	// Reconcile db pod
+	if err := r.reconcileDbPod(gs, gsStatus); err != nil {
+		return err
+	}
+
+	// Reconcile cms pod
+	if util.ArchitectureSplit == architecture {
+		if err := r.reconcileCmsPod(gs, gsStatus); err != nil {
+			return err
+		}
+	}
+
+	// Reconcile exporter pod
+	if err := r.reconcileExporterPod(gs); err != nil {
+		return err
+	}
+
+	// update status
+	if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileExporterPod(gs *gsv1.OpenGaussCluster) error {
+
+	replicaPod, err := r.K8sClient.GetPod(gs.Namespace, GetExporterPodName(gs.Name))
+
+	if err != nil {
+		if errors.IsNotFound(err) {
+			replicaPod = NewVersionedExporterPod(gs)
+			if err := r.K8sClient.Create(replicaPod); err != nil {
+				klog.Errorf("Create exporter pod err %s", err)
+				return err
+			}
+		} else {
+			klog.Errorf("Get exporter pod err %s", err)
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileCmsPod(gs *gsv1.OpenGaussCluster,
+	gsStatus *gsv1.OpenGaussClusterStatus) error {
+
+	cmsConditions := make([]gsv1.OpenGaussPodCondition, util.CmsPodNum)
+	gsStatus.CmsConditions = cmsConditions
+
+	pods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeCMS))
+	if err != nil {
+		klog.Errorf("Get cms pod list err %s", err)
+		return err
+	}
+
+	replicaCount := util.CmsPodNum
+	replicas := make([]*v1.Pod, replicaCount)
+
+	// update pod
+
+	for i := range pods {
+
+		ord, err := util.GetPodOrdinal(pods[i].Name)
+		if err != nil {
+			return err
+		}
+
+		cmsConditions[ord] = *MakePodCondition(pods[i])
+
+		if IsRunningAndReady(pods[i]) {
+			gsStatus.CurrentCmsReplicas++
+		}
+
+		if 0 <= ord && ord < replicaCount {
+			// if the ordinal of the pod is within the range of the current number of replicas,
+			// insert it at the indirection of its ordinal
+			replicas[ord] = pods[i]
+
+		} else if ord >= replicaCount {
+			// 超出数量的pod删除
+			// if the ordinal is greater than the number of replicas add it to the condemned list
+			//condemned = append(condemned, pods[i])
+		}
+
+	}
+
+	// create pod
+	for ord := 0; ord < replicaCount; ord++ {
+		if replicas[ord] == nil {
+			replicas[ord] = NewVersionedCmsPod(gs, ord)
+		}
+	}
+
+	for i := range replicas {
+		// isFailed
+
+		// If we find a Pod that has not been created we create the Pod
+		if !IsCreated(replicas[i]) {
+
+			if err := r.K8sClient.Create(replicas[i]); err != nil {
+				return err
+			}
+
+			continue
+		}
+
+		// isTerminating
+
+		// !isRunningAndReady
+
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileDbPod(gs *gsv1.OpenGaussCluster,
+	gsStatus *gsv1.OpenGaussClusterStatus) error {
+
+	conditions := make([]gsv1.OpenGaussPodCondition, *gs.Spec.DataNodeNum)
+	gsStatus.Conditions = conditions
+
+	pods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeDB))
+
+	if err != nil {
+		klog.Errorf("Get db pod list err %s", err)
+		return err
+	}
+
+	replicaCount := int(*gs.Spec.DataNodeNum)
+	replicas := make([]*v1.Pod, replicaCount)
+
+	for i := range pods {
+
+		ord, err := util.GetPodOrdinal(pods[i].Name)
+		if err != nil {
+			return err
+		}
+
+		if IsRunningAndReady(pods[i]) {
+			gsStatus.CurrentReplicas++
+			if err := r.FixedNode(gs, pods[i]); err != nil {
+				return err
+			}
+		}
+
+		// isCreated(pods[i]) && !isTerminating(pods[i]) status.CurrentReplicas++ status.CurrentReplicas++
+
+		if 0 <= ord && ord < replicaCount {
+			// if the ordinal of the pod is within the range of the current number of replicas,
+			// insert it at the indirection of its ordinal
+			conditions[ord] = *MakePodCondition(pods[i])
+			replicas[ord] = pods[i]
+
+		} else if ord >= replicaCount {
+			// 超出数量的pod删除
+			//condemned = append(condemned, pods[i])
+		}
+	}
+
+	// create pod
+	for ord := 0; ord < replicaCount; ord++ {
+		if replicas[ord] == nil {
+			replicas[ord] = NewVersionedDbPod(gs, ord)
+		}
+	}
+
+	for i := range replicas {
+		// isFailed
+
+		// If we find a Pod that has not been created we create the Pod
+		if !IsCreated(replicas[i]) {
+			if err := r.K8sClient.Create(replicas[i]); err != nil {
+				return err
+			}
+			continue
+		}
+
+		// isTerminating
+
+		// !isRunningAndReady
+
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileAllTypeService(gs *gsv1.OpenGaussCluster) error {
+
+	architecture := gs.Spec.Architecture
+
+	// Reconcile db Service
+	if err := r.reconcileDbService(gs); err != nil {
+		return err
+	}
+
+	// 如果不是拆分跳过 get cm pod 没有填充  cms
+	if util.ArchitectureSplit == architecture {
+		if err := r.reconcileCmsService(gs); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileCmsService(gs *gsv1.OpenGaussCluster) error {
+
+	services, err := r.K8sClient.GetServiceList(gs.Namespace, SetServicesLabelsByType(gs, util.PodTypeCMS))
+	if err != nil {
+		klog.Errorf("Get cms service list err %s", err)
+		return err
+	}
+
+	replicaCount := util.CmsPodNum
+	replicas := make([]*v1.Service, replicaCount)
+
+	// Proofread data
+	for i := range services {
+		if ord, err := GetSvcOrdinal(services[i]); 0 <= ord && ord < replicaCount {
+			if err != nil {
+				return err
+			}
+			replicas[ord] = services[i]
+		}
+	}
+
+	// Create Service
+	for ord := 0; ord < replicaCount; ord++ {
+		if replicas[ord] == nil {
+			replicas[ord] = NewCmsService(gs, ord)
+			if err := r.K8sClient.Create(replicas[ord]); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileDbService(gs *gsv1.OpenGaussCluster) error {
+
+	services, err := r.K8sClient.GetServiceList(gs.Namespace, SetServicesLabelsByType(gs, util.PodTypeDB))
+	if err != nil {
+		klog.Errorf("Get db service list err %s", err)
+		return err
+	}
+
+	replicaCount := int(*gs.Spec.DataNodeNum)
+	replicas := make([]*v1.Service, replicaCount)
+
+	// Proofread data
+	for i := range services {
+		if ord, err := GetSvcOrdinal(services[i]); 0 <= ord && ord < replicaCount {
+			if err != nil {
+				return err
+			}
+			replicas[ord] = services[i]
+		}
+	}
+
+	// Create service
+	for ord := 0; ord < replicaCount; ord++ {
+		if replicas[ord] == nil {
+			replicas[ord] = NewDbService(gs, ord)
+			if err := r.K8sClient.Create(replicas[ord]); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcileConfigMap(gs *gsv1.OpenGaussCluster) error {
+
+	configMap, err := r.K8sClient.GetConfigMap(GetClusterXmlConfigMapName(gs.Name), gs.Namespace)
+
+	if err != nil {
+		if errors.IsNotFound(err) {
+			err, configMap = NewClusterXmlConfigMap(gs)
+			if err != nil {
+				return err
+			}
+
+			if err := r.K8sClient.Create(configMap); err != nil {
+				klog.Errorf("Create configMap err %s", err)
+				return err
+			}
+		} else {
+			klog.Errorf("Get configMap err %s", err)
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcilePvAndPvc(gs *gsv1.OpenGaussCluster) error {
+
+	// Reconcile PersistentVolume
+	if err := r.reconcilePv(gs); err != nil {
+		return err
+	}
+
+	// Reconcile PersistentVolumeClaim
+	if err := r.reconcilePvc(gs); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *ClusterManagement) reconcilePvc(gs *gsv1.OpenGaussCluster) error {
+	pvcList, err := r.K8sClient.GetPvcList(gs.Namespace, SetPvAndPvcLabels(gs))
+	if err != nil {
+		klog.Errorf("Get pv list err %s", err)
+		return err
+	}
+
+	replicaCount := int(*gs.Spec.DataNodeNum)
+	replicas := make([]*v1.PersistentVolumeClaim, replicaCount)
+
+	// Proofread data
+	for i := range pvcList {
+		if ord, err := GetPvcOrdinal(pvcList[i].Name); 0 <= ord && ord < replicaCount {
+			if err != nil {
+				return err
+			}
+			replicas[ord] = pvcList[i]
+		}
+	}
+
+	// Create PersistentVolumeClaim
+	for ord := 0; ord < replicaCount; ord++ {
+		if replicas[ord] == nil {
+			replicas[ord] = PersistentVolumeClaim(gs, ord)
+			if err := r.K8sClient.Create(replicas[ord]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (r *ClusterManagement) reconcilePv(gs *gsv1.OpenGaussCluster) error {
+
+	pvList, err := r.K8sClient.GetPvList(SetPvAndPvcLabels(gs))
+	if err != nil {
+		klog.Errorf("Get pv list err %s", err)
+		return err
+	}
+
+	replicaCount := int(*gs.Spec.DataNodeNum)
+	replicas := make([]*v1.PersistentVolume, replicaCount)
+
+	// Proofread data
+	for i := range pvList {
+		if ord, err := GetPvOrdinal(pvList[i].Name); 0 <= ord && ord < replicaCount {
+			if err != nil {
+				return err
+			}
+			replicas[ord] = pvList[i]
+		}
+	}
+
+	// Create PersistentVolume
+	for ord := 0; ord < replicaCount; ord++ {
+		if replicas[ord] == nil {
+			replicas[ord] = NewPersistentVolume(gs, ord)
+			if err := r.K8sClient.Create(replicas[ord]); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
+	return &ClusterManagement{K8sClient: client}
+}
+
+func (r *ClusterManagement) FixedNode(gs *gsv1.OpenGaussCluster, pod *v1.Pod) error {
+
+	ord, err := util.GetPodOrdinal(pod.Name)
 	if err != nil {
 		return err
 	}
@@ -61,12 +522,12 @@ func NewVersionedDbPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 func getExporterPodFromTemplate(gs *gsv1.OpenGaussCluster) *v1.Pod {
 
 	var exporterPod = &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            GetExporterPodName(gs.Name),
 			Namespace:       gs.Namespace,
 			Labels:          setExporterPodLabels(gs, util.PodTypeExporter),
 			Annotations:     getExporterPodsAnnotationSet(gs),
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
@@ -89,12 +550,12 @@ func getExporterPodFromTemplate(gs *gsv1.OpenGaussCluster) *v1.Pod {
 
 func getCmsPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 	return &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getCmsPodName(gs.Name, ordinal),
 			Namespace:       gs.Namespace,
 			Labels:          setCmsPodLabels(gs, util.PodTypeCMS, ordinal),
 			Annotations:     setDbAndCmsPodAnnotation(gs, util.PodTypeCMS, ordinal),
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
@@ -132,12 +593,12 @@ func NewClusterXmlConfigMap(gs *gsv1.OpenGaussCluster) (error, *v1.ConfigMap) {
 	}
 
 	return nil, &v1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            GetClusterXmlConfigMapName(gs.Name),
 			Namespace:       gs.Namespace,
 			Labels:          gs.Labels,
 			Annotations:     gs.Annotations,
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Data: data,
 	}
@@ -184,7 +645,7 @@ func NewVersionedCmsPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 func setDbVolume(gs *gsv1.OpenGaussCluster, dbPod *v1.Pod, ordinal int) {
 	dbPod.Spec.Volumes = []v1.Volume{
 		*setVolumeClusterXml(gs.Name),
-		*setVolumeGaussData(gs.Name, ordinal),
+		*SetVolumeGaussData(gs.Name, ordinal),
 	}
 }
 
@@ -207,7 +668,7 @@ func setVolumeClusterXml(gsName string) *v1.Volume {
 	}
 }
 
-func setVolumeGaussData(gsName string, ordinal int) *v1.Volume {
+func SetVolumeGaussData(gsName string, ordinal int) *v1.Volume {
 	return &v1.Volume{
 		Name: util.VolumeGaussData,
 		VolumeSource: v1.VolumeSource{
@@ -251,12 +712,12 @@ func getPodCondition(status *v1.PodStatus, conditionType v1.PodConditionType) (i
 func getDbPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 
 	dbPod := &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getDbPodName(gs.Name, ordinal),
 			Namespace:       gs.Namespace,
 			Labels:          setDbPodLabels(gs, util.PodTypeDB, ordinal),
 			Annotations:     setDbAndCmsPodAnnotation(gs, util.PodTypeDB, ordinal),
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
@@ -374,38 +835,27 @@ func setPodAntiAffinity(key string, value string, ogcName string) *v1.Affinity {
 		PodAntiAffinity: &v1.PodAntiAffinity{
 			RequiredDuringSchedulingIgnoredDuringExecution: []v1.PodAffinityTerm{
 				{
-					LabelSelector: &metav1.LabelSelector{
-						MatchExpressions: []metav1.LabelSelectorRequirement{
+					LabelSelector: &metaV1.LabelSelector{
+						MatchExpressions: []metaV1.LabelSelectorRequirement{
 							{
 								Key: util.OgcNameKey,
 								Values: []string{
 									ogcName,
 								},
-								Operator: "In",
+								Operator: util.OperatorIn,
 							},
 							{
 								Key: key,
 								Values: []string{
 									value,
 								},
-								Operator: "In",
+								Operator: util.OperatorIn,
 							},
 						},
 					},
 					TopologyKey: util.HostnameKey,
 				},
 			},
-		},
-	}
-}
-
-func makeOwnerRef(gs *gsv1.OpenGaussCluster) []metav1.OwnerReference {
-	return []metav1.OwnerReference{
-		{
-			APIVersion: gs.TypeMeta.APIVersion,
-			Kind:       gs.TypeMeta.Kind,
-			Name:       gs.ObjectMeta.Name,
-			UID:        gs.ObjectMeta.UID,
 		},
 	}
 }
@@ -463,14 +913,6 @@ func getCmsPodName(gsName string, ordinal int) string {
 
 func GetExporterPodName(gsName string) string {
 	return fmt.Sprintf("%s-exporter", gsName)
-}
-
-func GetPodOrdinal(pod *v1.Pod) (int, error) {
-	ordinal, err := strconv.Atoi(pod.Name[(len(pod.Name) - 1):])
-	if err != nil {
-		return ordinal, err
-	}
-	return ordinal, nil
 }
 
 func GetPvcOrdinal(pvName string) (int, error) {
@@ -569,12 +1011,12 @@ func SetPodsLabelsByType(gs *gsv1.OpenGaussCluster, podType string) map[string]s
 
 func NewCmsService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
 	return &v1.Service{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getCmsSvcName(gs.Name, ord),
 			Namespace:       gs.Namespace,
 			Labels:          setServicesLabels(gs, util.PodTypeCMS, ord),
 			Annotations:     gs.Annotations,
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.ServiceSpec{
 			Selector: setServicesLabels(gs, util.PodTypeCMS, ord),
@@ -589,12 +1031,12 @@ func NewCmsService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
 
 func PersistentVolumeClaim(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVolumeClaim {
 	return &v1.PersistentVolumeClaim{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getPvcName(gs.Name, ord),
 			Labels:          SetPvAndPvcLabels(gs),
 			Namespace:       gs.Namespace,
 			Annotations:     setPvAndPvcAnnotations(gs),
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.PersistentVolumeClaimSpec{
 			AccessModes: []v1.PersistentVolumeAccessMode{
@@ -613,11 +1055,11 @@ func PersistentVolumeClaim(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVol
 
 func NewPersistentVolume(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVolume {
 	return &v1.PersistentVolume{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getPvName(gs.Name, ord),
 			Labels:          SetPvAndPvcLabels(gs),
 			Annotations:     setPvAndPvcAnnotations(gs),
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.PersistentVolumeSpec{
 			Capacity: v1.ResourceList{
@@ -649,12 +1091,12 @@ func setPersistentVolumeSource(gs *gsv1.OpenGaussCluster) v1.PersistentVolumeSou
 
 func NewDbService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
 	return &v1.Service{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getDbSvcName(gs.Name, ord),
 			Namespace:       gs.Namespace,
 			Labels:          setServicesLabels(gs, util.PodTypeDB, ord),
 			Annotations:     gs.Annotations,
-			OwnerReferences: makeOwnerRef(gs),
+			OwnerReferences: util.MakeOwnerRef(gs),
 		},
 		Spec: v1.ServiceSpec{
 			Ports:    setPorts(gs, ord),
@@ -753,6 +1195,10 @@ func fixedPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus
 	}
 
 	for i := 0; i < smallSize; i++ {
+		ordinal, _ := util.GetPodOrdinal(newConditions[i].Name)
+		if ordinal != i {
+			continue
+		}
 		if newConditions[i].Ip == "" {
 			newConditions[i].Ip = oldConditions[i].Ip
 		}
@@ -775,7 +1221,7 @@ func MakePodCondition(pod *v1.Pod) *gsv1.OpenGaussPodCondition {
 	}
 }
 
-func (r *RcSvc) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
+func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
 	if gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum {
 		gsStatus.State = "Running"
@@ -791,7 +1237,7 @@ func (r *RcSvc) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus
 		return nil
 	}
 	gs.Status = *gsStatus
-	if err := r.K8sClient.UpdateOpenGaussCluster(gs); err != nil {
+	if err := r.K8sClient.UpdateOpenGaussClusterStatus(gs); err != nil {
 		return err
 	}
 

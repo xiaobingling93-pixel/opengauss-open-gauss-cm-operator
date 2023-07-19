@@ -37,6 +37,29 @@ spec:
               architecture:
                 description: '部署架构: split/merge'
                 type: string
+              backRecovery:
+                description: 备份恢复
+                properties:
+                  Recoveries:
+                    items:
+                      type: string
+                    type: array
+                  backups:
+                    items:
+                      type: string
+                    type: array
+                  cronBackupTime:
+                    type: string
+                  transfer:
+                    properties:
+                      address:
+                        description: 备份文件远端地址
+                        type: string
+                      mode:
+                        description: 备份文件传输方式，目前只支持scp/s3
+                        type: string
+                    type: object
+                type: object
               dataNodeNum:
                 description: 数据节点数量
                 format: int32
@@ -79,6 +102,8 @@ spec:
               images:
                 description: 镜像
                 properties:
+                  gaussBackupRecovery:
+                    type: string
                   gaussDB:
                     type: string
                   gaussExporter:

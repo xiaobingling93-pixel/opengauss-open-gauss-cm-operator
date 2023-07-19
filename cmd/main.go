@@ -18,6 +18,7 @@ package main
 
 import (
 	"flag"
+	customClient "openGauss-operator/internal/client"
 	"os"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
@@ -90,10 +91,17 @@ func main() {
 	}
 
 	if err = (&controller.OpenGaussClusterReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		K8sClient: customClient.NewK8sClient(mgr.GetClient()),
+		Scheme:    mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "OpenGaussCluster")
+		os.Exit(1)
+	}
+	if err = (&controller.OpenGaussBackupRecoveryReconciler{
+		K8sClient: customClient.NewK8sClient(mgr.GetClient()),
+		Scheme:    mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "OpenGaussBackupRecovery")
 		os.Exit(1)
 	}
 	//+kubebuilder:scaffold:builder

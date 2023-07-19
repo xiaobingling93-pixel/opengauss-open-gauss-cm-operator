@@ -25,23 +25,6 @@ import (
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
 
-type ContainerImage struct {
-	GaussDB       string `json:"gaussDB,omitempty"`
-	GaussExporter string `json:"gaussExporter,omitempty"`
-}
-
-type ResourceList struct {
-	Limits   map[string]resource.Quantity `json:"limits,omitempty"`
-	Requests map[string]resource.Quantity `json:"requests,omitempty"`
-}
-
-type DBStorageTemplate struct {
-	// storageType: localstorage/sharestorage/mix
-	StorageType      string            `json:"storageType,omitempty"`
-	StorageClassName string            `json:"storageClassName,omitempty"`
-	DiskCapacity     resource.Quantity `json:"diskCapacity,omitempty"`
-}
-
 // OpenGaussClusterSpec defines the desired state of OpenGaussCluster
 type OpenGaussClusterSpec struct {
 	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
@@ -63,17 +46,39 @@ type OpenGaussClusterSpec struct {
 	DBStorage DBStorageTemplate `json:"dbStorage,omitempty"`
 	//#暴露端口,overlay模式下指的是起始端口
 	Ports *int32 `json:"ports,omitempty"`
+	// 备份恢复
+	BackRecovery BackRecoveryTemplate `json:"backRecovery,omitempty"`
+}
+type DBStorageTemplate struct {
+	// storageType: localstorage/sharestorage/mix
+	StorageType      string            `json:"storageType,omitempty"`
+	StorageClassName string            `json:"storageClassName,omitempty"`
+	DiskCapacity     resource.Quantity `json:"diskCapacity,omitempty"`
 }
 
-type OpenGaussClusterState string
+type BackRecoveryTemplate struct {
+	Transfer       Transfer  `json:"transfer,omitempty"`
+	CronBackupTime string    `json:"cronBackupTime,omitempty"`
+	Backups        []PodName `json:"backups,omitempty"`
+	Recoveries     []PodName `json:"Recoveries,omitempty"`
+}
+type PodName string
 
-type OpenGaussPodCondition struct {
-	Name     string      `json:"name,omitempty"`
-	Ip       string      `json:"ip,omitempty"`
-	NodeName string      `json:"nodeName,omitempty"`
-	NodeIp   string      `json:"nodeIp,omitempty"`
-	Phase    v1.PodPhase `json:"phase,omitempty"`
-	Message  string      `json:"message,omitempty"`
+type Transfer struct {
+	// 备份文件远端地址
+	Address string `json:"address,omitempty"`
+	// 备份文件传输方式，目前只支持scp/s3
+	Mode string `json:"mode,omitempty"`
+}
+type ResourceList struct {
+	Limits   map[string]resource.Quantity `json:"limits,omitempty"`
+	Requests map[string]resource.Quantity `json:"requests,omitempty"`
+}
+
+type ContainerImage struct {
+	GaussDB             string `json:"gaussDB,omitempty"`
+	GaussExporter       string `json:"gaussExporter,omitempty"`
+	GaussBackupRecovery string `json:"gaussBackupRecovery,omitempty"`
 }
 
 // OpenGaussClusterStatus defines the observed state of OpenGaussCluster
@@ -88,6 +93,17 @@ type OpenGaussClusterStatus struct {
 	CurrentCmsReplicas int32                   `json:"currentCmsReplicas,omitempty"`
 	Message            string                  `json:"message,omitempty"`
 }
+
+type OpenGaussPodCondition struct {
+	Name     string      `json:"name,omitempty"`
+	Ip       string      `json:"ip,omitempty"`
+	NodeName string      `json:"nodeName,omitempty"`
+	NodeIp   string      `json:"nodeIp,omitempty"`
+	Phase    v1.PodPhase `json:"phase,omitempty"`
+	Message  string      `json:"message,omitempty"`
+}
+
+type OpenGaussClusterState string
 
 //+kubebuilder:object:root=true
 //+kubebuilder:subresource:status

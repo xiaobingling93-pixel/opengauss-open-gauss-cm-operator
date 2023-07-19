@@ -22,10 +22,11 @@ import (
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
-	customHandler "openGauss-operator/internal/handler"
+	customClient "openGauss-operator/internal/client"
+	"openGauss-operator/internal/service"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -35,9 +36,10 @@ import (
 
 // OpenGaussClusterReconciler reconciles a OpenGaussCluster object
 type OpenGaussClusterReconciler struct {
-	client.Client
-	Scheme  *runtime.Scheme
-	handler customHandler.ReconcileHandler
+	K8sClient         customClient.K8sClient
+	Scheme            *runtime.Scheme
+	clusterManagement service.ClusterManagementInterface
+	backupRecovery    service.BackupRecoveryInterface
 }
 
 //+kubebuilder:rbac:groups=gaussdb.gaussdb.middleware.cmos.cn,resources=opengaussclusters,verbs=get;list;watch;create;update;patch;delete
@@ -62,8 +64,8 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 		logger.Info("Finished syncing OpenGaussCluster " + fmt.Sprintf("%s", time.Since(startTime)))
 	}()
 
-	// Get CR Object
-	gs, err := r.handler.K8sClient.GetOpenGaussCluster(request.NamespacedName)
+	// Get OpenGaussCluster Object
+	gs, err := r.K8sClient.GetOpenGaussCluster(request.NamespacedName)
 	if err != nil {
 		if errors.IsNotFound(err) {
 			logger.Info("OpenGaussCluster resource not found. Ignoring since object must be deleted")
@@ -73,12 +75,55 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 		return reconcile.Result{}, err
 	}
 
-	return r.handler.ReconcileOpenGaussCluster(gs)
+	if err := r.reconcileOpenGauss(gs); err != nil {
+
+	}
+
+	return reconcile.Result{}, nil
+}
+func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluster) error {
+
+	// Skip manual maintenance
+	if maintenance := gs.Spec.Maintenance; maintenance {
+		klog.Info(fmt.Sprintf("Manual maintenance, Name : %s, Namespace: %s", gs.Name, gs.Namespace))
+		return nil
+	}
+
+	// 运维
+	if err := r.operationAndMaintenance(gs); err != nil {
+		return err
+	}
+
+	// 健康探测
+
+	// 生命周期,更新状态status
+	if err := r.clusterManagement.ReconcileOpenGaussCluster(gs); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussCluster) error {
+
+	// 备份、恢复、定时备份
+	if err := r.backupRecovery.ReconcileBackupRecovery(gs); err != nil {
+		return err
+	}
+
+	// 主从切换
+
+	// 资源扩容/缩容
+
+	//
+
+	return nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.handler = *customHandler.NewReconcileHandler(r.Client)
+	r.clusterManagement = service.NewClusterManagement(r.K8sClient)
+	r.backupRecovery = service.NewBackupRecovery(r.K8sClient)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&gsv1.OpenGaussCluster{}).
 		Owns(&v1.Pod{}).
@@ -89,13 +134,13 @@ func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&source.Kind{Type: &gsv1.OpenGaussCluster{}}, handler.Funcs{
 			CreateFunc:  nil,
 			UpdateFunc:  nil,
-			DeleteFunc:  customHandler.OpenGaussClusterDeleteHandler,
+			DeleteFunc:  OpenGaussClusterDeleteHandler,
 			GenericFunc: nil,
 		}).
 		Watches(&source.Kind{Type: &v1.Pod{}}, handler.Funcs{
 			CreateFunc:  nil,
-			UpdateFunc:  customHandler.PodUpdateHandler,
-			DeleteFunc:  customHandler.PodDeleteHandler,
+			UpdateFunc:  PodUpdateHandler,
+			DeleteFunc:  PodDeleteHandler,
 			GenericFunc: nil,
 		}).
 		Complete(r)

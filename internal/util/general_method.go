@@ -1,0 +1,53 @@
+package util
+
+import (
+	v1 "k8s.io/api/core/v1"
+	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	gsv1 "openGauss-operator/api/v1"
+	"strconv"
+)
+
+func MakeOwnerRef(gs *gsv1.OpenGaussCluster) []metaV1.OwnerReference {
+	return []metaV1.OwnerReference{
+		{
+			APIVersion: gs.TypeMeta.APIVersion,
+			Kind:       gs.TypeMeta.Kind,
+			Name:       gs.ObjectMeta.Name,
+			UID:        gs.ObjectMeta.UID,
+		},
+	}
+}
+
+func MakeBrOwnerRef(br *gsv1.OpenGaussBackupRecovery) []metaV1.OwnerReference {
+	return []metaV1.OwnerReference{
+		{
+			APIVersion: br.TypeMeta.APIVersion,
+			Kind:       br.TypeMeta.Kind,
+			Name:       br.ObjectMeta.Name,
+			UID:        br.ObjectMeta.UID,
+		},
+	}
+}
+
+func SetOneEnv(key string, value string) v1.EnvVar {
+	return v1.EnvVar{
+		Name:  key,
+		Value: value,
+	}
+}
+
+func GetNamespacedName(name string, namespace string) types.NamespacedName {
+	return types.NamespacedName{
+		Namespace: namespace,
+		Name:      name,
+	}
+}
+
+func GetPodOrdinal(podName string) (int, error) {
+	ordinal, err := strconv.Atoi(podName[(len(podName) - 1):])
+	if err != nil {
+		return ordinal, err
+	}
+	return ordinal, nil
+}
