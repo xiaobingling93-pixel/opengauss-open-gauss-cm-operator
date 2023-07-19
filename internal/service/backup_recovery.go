@@ -12,6 +12,7 @@ import (
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
 	"reflect"
+	"time"
 )
 
 type BackupRecoveryInterface interface {
@@ -425,7 +426,11 @@ func getCronJobName(name string) string {
 }
 
 func getManualBackupJobName(podName string) string {
-	return fmt.Sprintf("%s-manual-backup", podName)
+	now := time.Now()
+	formatTimeStr := fmt.Sprintf("%d-%d %d:%d:%d\n",
+		now.Month(), now.Day(), now.Hour(), now.Minute())
+
+	return fmt.Sprintf("%s-manual-backup", podName+formatTimeStr)
 }
 
 func judgeCronJobMsg(br *gsv1.OpenGaussBackupRecovery, cronJob *v1.CronJob) (bool, *v1.CronJob) {
