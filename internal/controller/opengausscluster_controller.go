@@ -22,6 +22,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/rest"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
@@ -36,10 +37,14 @@ import (
 
 // OpenGaussClusterReconciler reconciles a OpenGaussCluster object
 type OpenGaussClusterReconciler struct {
-	K8sClient         customClient.K8sClient
-	Scheme            *runtime.Scheme
+	K8sClient  customClient.K8sClient
+	Scheme     *runtime.Scheme
+	KubeConfig *rest.Config
+
 	clusterManagement service.ClusterManagementInterface
 	backupRecovery    service.BackupRecoveryInterface
+	switchover        service.SwitchoverInterface
+	resourceAdjust    service.ResourceAdjustInterface
 }
 
 //+kubebuilder:rbac:groups=gaussdb.gaussdb.middleware.cmos.cn,resources=opengaussclusters,verbs=get;list;watch;create;update;patch;delete
@@ -112,8 +117,14 @@ func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussC
 	}
 
 	// 主从切换
+	if err := r.switchover.ReconcileSwitchover(gs, "", "", ""); err != nil {
+		return err
+	}
 
 	// 资源扩容/缩容
+	if err := r.resourceAdjust.ReconcileResourceAdjust(gs); err != nil {
+		return err
+	}
 
 	//
 
@@ -124,6 +135,8 @@ func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussC
 func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	r.clusterManagement = service.NewClusterManagement(r.K8sClient)
 	r.backupRecovery = service.NewBackupRecovery(r.K8sClient)
+	r.switchover = service.NewSwitchover(r.K8sClient)
+	r.resourceAdjust = service.NewResourceAdjust(r.K8sClient, r.switchover)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&gsv1.OpenGaussCluster{}).
 		Owns(&v1.Pod{}).

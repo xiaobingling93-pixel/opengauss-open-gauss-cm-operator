@@ -1,16 +1,29 @@
 package client
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"io"
 	v12 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/remotecommand"
+	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
+	"openGauss-operator/internal/util"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"strings"
 )
 
 type K8sClient struct {
-	client client.Client
+	client     client.Client
+	KubeConfig *rest.Config
 }
 
 func NewK8sClient(client client.Client) K8sClient {
@@ -270,4 +283,87 @@ func (k *K8sClient) PatchCronJob(modifyCj *v12.CronJob, oldCj *v12.CronJob) erro
 	}
 
 	return nil
+}
+
+func (k *K8sClient) DeletePod(podName, namespace string) error {
+
+	pod := &v1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace: namespace,
+			Name:      podName,
+		},
+	}
+
+	opts := client.DeleteOptions{}
+
+	if err := k.client.Delete(context.TODO(), pod, &opts); err != nil {
+		if errors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	klog.Info("Delete pod %s in namespace %s", podName, namespace)
+	return nil
+}
+
+func (r *K8sClient) GetPrimaryPodName(gs *gsv1.OpenGaussCluster, targetName string) (string, error) {
+	sourceName, err := r.ExecCommand(gs, util.GetPrimaryPodNameCommand, targetName)
+	sourceName = strings.TrimRight(sourceName, "\n")
+	return sourceName, err
+}
+
+func (r *K8sClient) ExecCommand(gs *gsv1.OpenGaussCluster, command []string, targetName string) (string, error) {
+	stdout, stderr, err := r.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, gs.Namespace, nil)
+	if err != nil || (stderr != "") || strings.Contains(stdout, "[ERR]") {
+		err := fmt.Errorf("gsClusterInstance: %v -- infoCmd: %v\n -- stdout: %v\n -- stderr: %v\n -- error: %v", gs.Name, command, stdout, stderr, err)
+		klog.Errorf(err.Error())
+		return "", err
+	}
+	return stdout, err
+}
+
+func (k *K8sClient) ExecToPodThroughAPI(command []string, containerName, podName, namespace string, stdin io.Reader) (string, string, error) {
+	klog.V(4).Info("exec To Pod Through API %v/%v -- %v", namespace, podName, command)
+	clientset, err := kubernetes.NewForConfig(k.KubeConfig)
+	req := clientset.CoreV1().RESTClient().Post().
+		Resource("pods").
+		Namespace(namespace).
+		Name(podName).
+		SubResource("exec")
+	scheme := runtime.NewScheme()
+	if err := v1.AddToScheme(scheme); err != nil {
+		return "", "", fmt.Errorf("error adding to scheme: %v", err)
+	}
+
+	parameterCodec := runtime.NewParameterCodec(scheme)
+	req.VersionedParams(&v1.PodExecOptions{
+		Command:   command,
+		Container: containerName,
+		Stdin:     false,
+		Stdout:    true,
+		Stderr:    true,
+		TTY:       false,
+	}, parameterCodec)
+
+	if false {
+		fmt.Println("Request URL:", req.URL().String())
+	}
+
+	exec, err := remotecommand.NewSPDYExecutor(k.KubeConfig, "POST", req.URL())
+	if err != nil {
+		return "", "", fmt.Errorf("error while createing executor: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	err = exec.Stream(remotecommand.StreamOptions{
+		Stdin:  stdin,
+		Stdout: &stdout,
+		Stderr: &stderr,
+		Tty:    false,
+	})
+	if err != nil {
+		return stdout.String(), stderr.String(), fmt.Errorf("error is Stream: %v", err)
+	}
+
+	return stdout.String(), stderr.String(), nil
 }

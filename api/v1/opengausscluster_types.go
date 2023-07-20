@@ -48,12 +48,21 @@ type OpenGaussClusterSpec struct {
 	Ports *int32 `json:"ports,omitempty"`
 	// 备份恢复
 	BackRecovery BackRecoveryTemplate `json:"backRecovery,omitempty"`
+	// switchover message
+	Switchover SwitchoverMessage `json:"switchover,omitempty"`
 }
+
 type DBStorageTemplate struct {
 	// storageType: localstorage/sharestorage/mix
 	StorageType      string            `json:"storageType,omitempty"`
 	StorageClassName string            `json:"storageClassName,omitempty"`
 	DiskCapacity     resource.Quantity `json:"diskCapacity,omitempty"`
+}
+
+type SwitchoverMessage struct {
+	SourceMasterPod string `json:"sourceMasterPod,omitempty"`
+	TargetMasterPod string `json:"targetMasterPod,omitempty"`
+	Status          string `json:"status,omitempty"` // complete   swiching   needSwitch
 }
 
 type BackRecoveryTemplate struct {

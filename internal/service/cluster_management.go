@@ -862,7 +862,7 @@ func setPodAntiAffinity(key string, value string, ogcName string) *v1.Affinity {
 
 func getExporterPodsAnnotationSet(gs *gsv1.OpenGaussCluster) labels.Set {
 	desiredAnnotations := getBasePodAnnotationSet(gs)
-	desiredAnnotations["gyt.io/scrape_port"] = string(util.ContainerPortExporter)
+	desiredAnnotations["gyt.io/scrape_port"] = strconv.Itoa(util.ContainerPortExporter)
 	desiredAnnotations["gyt.io/should_be_scraped"] = "true"
 	return desiredAnnotations
 }

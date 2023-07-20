@@ -119,6 +119,16 @@ spec:
                 description: '#暴露端口,overlay模式下指的是起始端口'
                 format: int32
                 type: integer
+              switchover:
+                description: switchover message
+                properties:
+                  sourceMasterPod:
+                    type: string
+                  status:
+                    type: string
+                  targetMasterPod:
+                    type: string
+                type: object
             type: object
           status:
             description: OpenGaussClusterStatus defines the observed state of OpenGaussCluster

@@ -113,3 +113,22 @@ const (
 )
 
 var BackupCommand = []string{BackupCommandStr1, BackupCommandStr2}
+
+// clusterState
+const (
+	RUNNING = "Running"
+)
+
+// switchover
+const (
+	SwitchoverCommandStr1    = "/bin/sh"
+	SwitchoverCommandStr2    = "-c"
+	CommandSwitchover        = "su - omm -c 'gs_ctl switchover -D /opengauss/cluster/datanode/dn1'"
+	CommandGetPrimaryPodName = "su - omm -c \"cm_ctl query -Cv|grep '|' |tr '|' '\\n' |grep 'Primary'\"|awk '{print $2}'"
+	NeedSwitch               = "needSwitch"
+	Switching                = "switching"
+	Complete                 = "complete"
+)
+
+var SwitchoverCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandSwitchover}
+var GetPrimaryPodNameCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandGetPrimaryPodName}
