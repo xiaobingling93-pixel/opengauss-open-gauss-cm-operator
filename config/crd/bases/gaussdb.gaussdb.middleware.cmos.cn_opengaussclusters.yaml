@@ -40,16 +40,21 @@ spec:
               backRecovery:
                 description: 备份恢复
                 properties:
-                  Recoveries:
-                    items:
-                      type: string
-                    type: array
                   backups:
                     items:
                       type: string
                     type: array
                   cronBackupTime:
                     type: string
+                  recoveries:
+                    items:
+                      properties:
+                        backFileName:
+                          type: string
+                        podName:
+                          type: string
+                      type: object
+                    type: array
                   transfer:
                     properties:
                       address:
@@ -119,6 +124,17 @@ spec:
                 description: '#暴露端口,overlay模式下指的是起始端口'
                 format: int32
                 type: integer
+              standbyReconstruct:
+                description: 备机重建
+                properties:
+                  executeInstance:
+                    type: string
+                  problemInstance:
+                    type: string
+                  status:
+                    description: create running succeed failed
+                    type: string
+                type: object
               switchover:
                 description: switchover message
                 properties:

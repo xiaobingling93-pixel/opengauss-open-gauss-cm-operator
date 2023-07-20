@@ -5,6 +5,7 @@ import (
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	gsv1 "openGauss-operator/api/v1"
+	"reflect"
 	"strconv"
 )
 
@@ -50,4 +51,12 @@ func GetPodOrdinal(podName string) (int, error) {
 		return ordinal, err
 	}
 	return ordinal, nil
+}
+
+func IsEmptyStruct(v interface{}) bool {
+	t := reflect.TypeOf(v)
+	if t.Kind() != reflect.Struct {
+		return false
+	}
+	return reflect.DeepEqual(v, reflect.Zero(t).Interface())
 }

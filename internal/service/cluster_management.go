@@ -25,6 +25,10 @@ type ClusterManagement struct {
 	K8sClient customClient.K8sClient
 }
 
+func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
+	return &ClusterManagement{K8sClient: client}
+}
+
 func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error {
 
 	// Reconcile Pvc/Pv
@@ -46,46 +50,6 @@ func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster)
 	if err := r.reconcileAllTypePod(gs); err != nil {
 		return err
 	}
-
-	// Reconcile Change
-	if err := r.reconcileChange(gs); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (r *ClusterManagement) reconcileChange(gs *gsv1.OpenGaussCluster) error {
-
-	// Reconcile BackupRecovery
-	if err := r.reconcileBackupRecovery(gs); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (r *ClusterManagement) reconcileBackupRecovery(gs *gsv1.OpenGaussCluster) error {
-
-	// Reconcile CronBackup
-	if err := r.reconcileCronBackup(gs); err != nil {
-		return err
-	}
-
-	//// Reconcile Backup
-	//if err := r.reconcileBackup(gs); err != nil {
-	//	return err
-	//}
-	//
-	//// Reconcile Recovery
-	//if err := r.reconcileRecovery(gs); err != nil {
-	//	return err
-	//}
-
-	return nil
-}
-
-func (r *ClusterManagement) reconcileCronBackup(gs *gsv1.OpenGaussCluster) error {
 
 	return nil
 }
@@ -473,10 +437,6 @@ func (r *ClusterManagement) reconcilePv(gs *gsv1.OpenGaussCluster) error {
 	}
 
 	return nil
-}
-
-func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
-	return &ClusterManagement{K8sClient: client}
 }
 
 func (r *ClusterManagement) FixedNode(gs *gsv1.OpenGaussCluster, pod *v1.Pod) error {

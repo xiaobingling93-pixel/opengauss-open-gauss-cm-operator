@@ -8,7 +8,7 @@ import (
 	v12 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
@@ -265,7 +265,13 @@ func (k *K8sClient) DeleteCronJob(cronJob *v12.CronJob) error {
 
 func (k *K8sClient) DeleteJob(job *v12.Job) error {
 
-	err := k.client.Delete(context.TODO(), job)
+	// 级联删除job创建的pod
+	propagationPolicy := metaV1.DeletePropagationBackground
+	deleteOptions := client.DeleteOptions{
+		PropagationPolicy: &propagationPolicy,
+	}
+
+	err := k.client.Delete(context.TODO(), job, &deleteOptions)
 
 	if err != nil {
 		return err
@@ -288,7 +294,7 @@ func (k *K8sClient) PatchCronJob(modifyCj *v12.CronJob, oldCj *v12.CronJob) erro
 func (k *K8sClient) DeletePod(podName, namespace string) error {
 
 	pod := &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
+		ObjectMeta: metaV1.ObjectMeta{
 			Namespace: namespace,
 			Name:      podName,
 		},
@@ -306,14 +312,14 @@ func (k *K8sClient) DeletePod(podName, namespace string) error {
 	return nil
 }
 
-func (r *K8sClient) GetPrimaryPodName(gs *gsv1.OpenGaussCluster, targetName string) (string, error) {
-	sourceName, err := r.ExecCommand(gs, util.GetPrimaryPodNameCommand, targetName)
+func (k *K8sClient) GetPrimaryPodName(gs *gsv1.OpenGaussCluster, targetName string) (string, error) {
+	sourceName, err := k.ExecCommand(gs, util.GetPrimaryPodNameCommand, targetName)
 	sourceName = strings.TrimRight(sourceName, "\n")
 	return sourceName, err
 }
 
-func (r *K8sClient) ExecCommand(gs *gsv1.OpenGaussCluster, command []string, targetName string) (string, error) {
-	stdout, stderr, err := r.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, gs.Namespace, nil)
+func (k *K8sClient) ExecCommand(gs *gsv1.OpenGaussCluster, command []string, targetName string) (string, error) {
+	stdout, stderr, err := k.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, gs.Namespace, nil)
 	if err != nil || (stderr != "") || strings.Contains(stdout, "[ERR]") {
 		err := fmt.Errorf("gsClusterInstance: %v -- infoCmd: %v\n -- stdout: %v\n -- stderr: %v\n -- error: %v", gs.Name, command, stdout, stderr, err)
 		klog.Errorf(err.Error())

@@ -45,3 +45,17 @@ func PodDeleteHandler(event event.DeleteEvent, limitingInterface workqueue.RateL
 		}
 	}
 }
+
+func JobUpdateHandler(event event.UpdateEvent, limitingInterface workqueue.RateLimitingInterface) {
+	for _, ref := range event.ObjectNew.GetOwnerReferences() {
+		if ref.Kind == util.OpenGaussClusterBrKind && ref.APIVersion == util.OpenGaussClusterApiVersion {
+			// Add queue
+			limitingInterface.Add(reconcile.Request{
+				NamespacedName: types.NamespacedName{
+					Namespace: event.ObjectNew.GetNamespace(),
+					Name:      ref.Name,
+				},
+			})
+		}
+	}
+}

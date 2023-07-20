@@ -19,14 +19,17 @@ package controller
 import (
 	"context"
 	"fmt"
+	v1 "k8s.io/api/batch/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/service"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 	"time"
 )
 
@@ -82,5 +85,11 @@ func (r *OpenGaussBackupRecoveryReconciler) SetupWithManager(mgr ctrl.Manager) e
 	r.backupRecovery = service.NewBackupRecovery(r.K8sClient)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&gsv1.OpenGaussBackupRecovery{}).
+		Watches(&source.Kind{Type: &v1.Job{}}, handler.Funcs{
+			CreateFunc:  nil,
+			UpdateFunc:  JobUpdateHandler,
+			DeleteFunc:  nil,
+			GenericFunc: nil,
+		}).
 		Complete(r)
 }

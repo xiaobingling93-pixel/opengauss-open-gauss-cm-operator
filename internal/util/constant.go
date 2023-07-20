@@ -55,24 +55,21 @@ const (
 
 // gauss db command
 const (
-	DbCommandStr1 = "sleep"
-	DbCommandStr2 = "36000"
-	//DbCommandStr1 = "bash"
-	//DbCommandStr2 = "-c"
-	//DbCommandStr3 = "> echo -e \"omm soft nofile 640000\\n omm hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
-	//	"echo -e \"root soft nofile 640000\\n root hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
-	//	"ulimit -n 640000;\n" +
-	//	"bash /entrypoint.sh; "
+	DbCommandStr1 = "bash"
+	DbCommandStr2 = "-c"
+	DbCommandStr3 = "> echo -e \"omm soft nofile 640000\\n omm hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
+		"echo -e \"root soft nofile 640000\\n root hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
+		"ulimit -n 640000;\n" +
+		"bash /entrypoint.sh; "
 )
 
-//var GaussDbCommand = []string{DbCommandStr1, DbCommandStr2, DbCommandStr3}
-
-var GaussDbCommand = []string{DbCommandStr1, DbCommandStr2}
+var GaussDbCommand = []string{DbCommandStr1, DbCommandStr2, DbCommandStr3}
 
 const (
 	GsPassword                 = "test@123"
 	CmsPodNum                  = 3
 	OpenGaussClusterKind       = "OpenGaussCluster"
+	OpenGaussClusterBrKind     = "OpenGaussBackupRecovery"
 	OpenGaussClusterApiVersion = "gaussdb.gaussdb.middleware.cmos.cn/v1"
 )
 
@@ -86,33 +83,29 @@ const (
 
 // backup recovery
 const (
-	//BrInstructionStart       = "start"
-	//BrInstructionStop        = "stop"
-	BrStageStop               = ""
-	BrStageCreate             = "create"
-	BrStageRunning            = "running"
-	BrStageSucceed            = "succeed"
-	BrStageFailed             = "failed"
-	MountPathBackupGaussData  = "/backup/gauss"
-	CronBackupContainerName   = "cron-backup"
-	ManualBackupContainerName = "manual-backup"
-	TempBackupPodSuffix       = "-0"
-	BackupRequestCpu          = "1"
-	BackupRequestMem          = "1Gi"
-	BackupLimitCpu            = "4"
-	BackupLimitMem            = "8Gi"
-	RecoveryRequestCpu        = "1"
-	RecoveryRequestMem        = "1Gi"
-	RecoveryLimitCpu          = "4"
-	RecoveryLimitMem          = "8Gi"
-	EnvNameAddress            = "address"
-	EnvNameMode               = "mode"
-	BackupCommandStr1         = "sleep"
-	BackupCommandStr2         = "120"
-	BackupRestartPolicyNever  = "Never"
+	BrStageStop                 = ""
+	BrStageCreate               = "create"
+	BrStageRunning              = "running"
+	BrStageSucceed              = "succeed"
+	BrStageFailed               = "failed"
+	MountPathBrData             = "/backup/gauss"
+	CronBackupContainerName     = "cron-backup"
+	ManualBackupContainerName   = "manual-backup"
+	ManualRecoveryContainerName = "manual-recovery"
+	TempBackupPodSuffix         = "-0"
+	BackupRequestCpu            = "1"
+	BackupRequestMem            = "1Gi"
+	BackupLimitCpu              = "4"
+	BackupLimitMem              = "8Gi"
+	RecoveryRequestCpu          = "1"
+	RecoveryRequestMem          = "1Gi"
+	RecoveryLimitCpu            = "4"
+	RecoveryLimitMem            = "8Gi"
+	EnvNameAddress              = "address"
+	EnvNameMode                 = "mode"
+	EnvNameBackupFile           = "backupFile"
+	BackupRestartPolicyNever    = "Never"
 )
-
-var BackupCommand = []string{BackupCommandStr1, BackupCommandStr2}
 
 // clusterState
 const (
@@ -132,3 +125,11 @@ const (
 
 var SwitchoverCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandSwitchover}
 var GetPrimaryPodNameCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandGetPrimaryPodName}
+
+// standby reconstruct
+const (
+	SrStageCreate  = "create"
+	SrStageRunning = "running"
+	SrStageSucceed = "succeed"
+	SrStageFailed  = "failed"
+)

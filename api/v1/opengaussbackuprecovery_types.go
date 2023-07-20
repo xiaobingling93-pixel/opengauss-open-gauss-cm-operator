@@ -17,7 +17,7 @@ limitations under the License.
 package v1
 
 import (
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
@@ -33,11 +33,9 @@ type OpenGaussBackupRecoverySpec struct {
 }
 
 type BrData struct {
-	PodName string `json:"podName,omitempty"`
-	//BackupFile string `json:"backupFile,omitempty"`
-	JobName string `json:"jobName,omitempty"`
-	//// start/stop
-	//Instruction string `json:"instruction,omitempty"`
+	PodName    string `json:"podName,omitempty"`
+	BackupFile string `json:"backupFile,omitempty"`
+	JobName    string `json:"jobName,omitempty"`
 	// status: create/running/succeed/failed
 	Status string `json:"status,omitempty"`
 }
@@ -58,8 +56,8 @@ type OpenGaussBackupRecoveryStatus struct {
 
 // OpenGaussBackupRecovery is the Schema for the opengaussbackuprecoveries API
 type OpenGaussBackupRecovery struct {
-	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metaV1.TypeMeta   `json:",inline"`
+	metaV1.ObjectMeta `json:"metadata,omitempty"`
 
 	Spec   OpenGaussBackupRecoverySpec   `json:"spec,omitempty"`
 	Status OpenGaussBackupRecoveryStatus `json:"status,omitempty"`
@@ -69,8 +67,8 @@ type OpenGaussBackupRecovery struct {
 
 // OpenGaussBackupRecoveryList contains a list of OpenGaussBackupRecovery
 type OpenGaussBackupRecoveryList struct {
-	metav1.TypeMeta `json:",inline"`
-	metav1.ListMeta `json:"metadata,omitempty"`
+	metaV1.TypeMeta `json:",inline"`
+	metaV1.ListMeta `json:"metadata,omitempty"`
 	Items           []OpenGaussBackupRecovery `json:"items"`
 }
 

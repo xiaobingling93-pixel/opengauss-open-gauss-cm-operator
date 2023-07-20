@@ -39,14 +39,14 @@ spec:
               backups:
                 items:
                   properties:
+                    backupFile:
+                      type: string
                     jobName:
-                      description: BackupFile string `json:"backupFile,omitempty"`
                       type: string
                     podName:
                       type: string
                     status:
-                      description: '// start/stop Instruction string `json:"instruction,omitempty"`
-                        status: create/running/succeed/failed'
+                      description: 'status: create/running/succeed/failed'
                       type: string
                   type: object
                 type: array
@@ -62,14 +62,14 @@ spec:
               recoveries:
                 items:
                   properties:
+                    backupFile:
+                      type: string
                     jobName:
-                      description: BackupFile string `json:"backupFile,omitempty"`
                       type: string
                     podName:
                       type: string
                     status:
-                      description: '// start/stop Instruction string `json:"instruction,omitempty"`
-                        status: create/running/succeed/failed'
+                      description: 'status: create/running/succeed/failed'
                       type: string
                   type: object
                 type: array

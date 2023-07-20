@@ -19,7 +19,7 @@ package v1
 import (
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
@@ -50,6 +50,15 @@ type OpenGaussClusterSpec struct {
 	BackRecovery BackRecoveryTemplate `json:"backRecovery,omitempty"`
 	// switchover message
 	Switchover SwitchoverMessage `json:"switchover,omitempty"`
+	// 备机重建
+	StandbyReconstruct StandbyReconstructTemplate `json:"standbyReconstruct,omitempty"`
+}
+
+type StandbyReconstructTemplate struct {
+	ExecuteInstance string `json:"executeInstance,omitempty"`
+	ProblemInstance string `json:"problemInstance,omitempty"`
+	// create running succeed failed
+	Status string `json:"status,omitempty"`
 }
 
 type DBStorageTemplate struct {
@@ -66,12 +75,18 @@ type SwitchoverMessage struct {
 }
 
 type BackRecoveryTemplate struct {
-	Transfer       Transfer  `json:"transfer,omitempty"`
-	CronBackupTime string    `json:"cronBackupTime,omitempty"`
-	Backups        []PodName `json:"backups,omitempty"`
-	Recoveries     []PodName `json:"Recoveries,omitempty"`
+	Transfer       Transfer       `json:"transfer,omitempty"`
+	CronBackupTime string         `json:"cronBackupTime,omitempty"`
+	Backups        []PodName      `json:"backups,omitempty"`
+	Recoveries     []RecoveryData `json:"recoveries,omitempty"`
 }
+
 type PodName string
+
+type RecoveryData struct {
+	PodName      string `json:"podName,omitempty"`
+	BackFileName string `json:"backFileName,omitempty"`
+}
 
 type Transfer struct {
 	// 备份文件远端地址
@@ -79,6 +94,7 @@ type Transfer struct {
 	// 备份文件传输方式，目前只支持scp/s3
 	Mode string `json:"mode,omitempty"`
 }
+
 type ResourceList struct {
 	Limits   map[string]resource.Quantity `json:"limits,omitempty"`
 	Requests map[string]resource.Quantity `json:"requests,omitempty"`
@@ -119,8 +135,8 @@ type OpenGaussClusterState string
 
 // OpenGaussCluster is the Schema for the opengaussclusters API
 type OpenGaussCluster struct {
-	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
+	metaV1.TypeMeta   `json:",inline"`
+	metaV1.ObjectMeta `json:"metadata,omitempty"`
 
 	Spec   OpenGaussClusterSpec   `json:"spec,omitempty"`
 	Status OpenGaussClusterStatus `json:"status,omitempty"`
@@ -130,8 +146,8 @@ type OpenGaussCluster struct {
 
 // OpenGaussClusterList contains a list of OpenGaussCluster
 type OpenGaussClusterList struct {
-	metav1.TypeMeta `json:",inline"`
-	metav1.ListMeta `json:"metadata,omitempty"`
+	metaV1.TypeMeta `json:",inline"`
+	metaV1.ListMeta `json:"metadata,omitempty"`
 	Items           []OpenGaussCluster `json:"items"`
 }
 

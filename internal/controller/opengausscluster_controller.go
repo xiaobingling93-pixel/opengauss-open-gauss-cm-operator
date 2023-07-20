@@ -41,10 +41,11 @@ type OpenGaussClusterReconciler struct {
 	Scheme     *runtime.Scheme
 	KubeConfig *rest.Config
 
-	clusterManagement service.ClusterManagementInterface
-	backupRecovery    service.BackupRecoveryInterface
-	switchover        service.SwitchoverInterface
-	resourceAdjust    service.ResourceAdjustInterface
+	clusterManagement  service.ClusterManagementInterface
+	backupRecovery     service.BackupRecoveryInterface
+	switchover         service.SwitchoverInterface
+	resourceAdjust     service.ResourceAdjustInterface
+	standbyReconstruct service.StandbyReconstructInterface
 }
 
 //+kubebuilder:rbac:groups=gaussdb.gaussdb.middleware.cmos.cn,resources=opengaussclusters,verbs=get;list;watch;create;update;patch;delete
@@ -126,7 +127,10 @@ func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussC
 		return err
 	}
 
-	//
+	// 备机重建
+	if err := r.standbyReconstruct.ReconcileStandbyReconstruct(gs); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -137,6 +141,7 @@ func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	r.backupRecovery = service.NewBackupRecovery(r.K8sClient)
 	r.switchover = service.NewSwitchover(r.K8sClient)
 	r.resourceAdjust = service.NewResourceAdjust(r.K8sClient, r.switchover)
+	r.standbyReconstruct = service.NewStandbyReconstruct(r.K8sClient)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&gsv1.OpenGaussCluster{}).
 		Owns(&v1.Pod{}).
