@@ -47,14 +47,14 @@ func (r *ResourceAdjust) resourceSpecificationAdjustment(gs *gsv1.OpenGaussClust
 	crResources := gs.Spec.DBResources
 
 	// Don't need to adjust
-	resizeFlag := 0
+	resizePodNum := 0
 	for _, value := range pods {
 		resources := value.Spec.Containers[0].Resources
 		if !r.isAdjust(&resources, &crResources) {
-			resizeFlag++
+			resizePodNum++
 		}
 	}
-	if resizeFlag == 3 {
+	if resizePodNum == 3 {
 		return nil
 	}
 
@@ -69,29 +69,44 @@ func (r *ResourceAdjust) resourceSpecificationAdjustment(gs *gsv1.OpenGaussClust
 	var primaryPod *v1.Pod
 	var switchoverPod *v1.Pod
 	for _, value := range pods {
+
 		if value.Name == primaryPodName {
 			primaryPod = value.DeepCopy()
 			continue
 		}
+
 		if switchoverPod == nil {
 			switchoverPod = value.DeepCopy()
 		}
+
 		resources := value.Spec.Containers[0].Resources
 		if r.isAdjust(&resources, &crResources) {
-			if value.Status.Phase == util.RUNNING {
+			tempPods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeDB))
+			adjustFlag := true
+
+			if err != nil || pods == nil {
+				klog.Errorf("Resource specification adjustment: Get db pod list err %s", err)
+				return err
+			}
+
+			replicas := int(*gs.Spec.DataNodeNum)
+			if replicas > len(pods) {
+				klog.Info("Resource specification adjustment: Insufficient number of pods")
+				return nil
+			}
+
+			for _, tempPod := range tempPods {
+				if tempPod.Status.Phase != util.RUNNING {
+					adjustFlag = false
+					break
+				}
+			}
+
+			if adjustFlag {
 				// delete standby pod
 				if err := r.K8sClient.DeletePod(value.Name, value.Namespace); err != nil {
 					return err
 				}
-				time.Sleep(30 * time.Second)
-				return nil
-			}
-		} else {
-			// delete next standby pod
-			if value.Status.Phase == util.RUNNING {
-				continue
-			} else {
-				time.Sleep(5 * time.Second)
 				return nil
 			}
 		}
@@ -99,14 +114,14 @@ func (r *ResourceAdjust) resourceSpecificationAdjustment(gs *gsv1.OpenGaussClust
 
 	// switchover
 	for i := 0; i < 10; i++ {
-		time.Sleep(30 * time.Second)
+		time.Sleep(20 * time.Second)
 		msg, err := r.K8sClient.GetPrimaryPodName(gs, switchoverPod.Name)
 		if err == nil {
 			if primaryPodName == msg {
 				if err := r.Switchover.ReconcileSwitchover(gs, util.NeedSwitch, primaryPod.Name, switchoverPod.Name); err != nil {
 					return err
 				}
-				return nil
+				break
 			} else {
 				continue
 			}
