@@ -114,6 +114,9 @@ spec:
                   gaussExporter:
                     type: string
                 type: object
+              isInit:
+                description: 初始化(gauss账号密码、权限设置)
+                type: boolean
               maintenance:
                 description: true：人工维护，false：operator维护
                 type: boolean

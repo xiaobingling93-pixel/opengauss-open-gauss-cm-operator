@@ -13,12 +13,14 @@ import (
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
 	"strconv"
+	"strings"
 )
 
 var _ ClusterManagementInterface = &ClusterManagement{}
 
 type ClusterManagementInterface interface {
 	ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
+	InitMsg(gs *gsv1.OpenGaussCluster) error
 }
 
 type ClusterManagement struct {
@@ -27,6 +29,33 @@ type ClusterManagement struct {
 
 func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
 	return &ClusterManagement{K8sClient: client}
+}
+
+func (r *ClusterManagement) InitMsg(gs *gsv1.OpenGaussCluster) error {
+	state := gs.Status.State
+	if !gs.Spec.IsInit && state == "Running" {
+		// 获取主节点
+		primaryPodName, err := r.K8sClient.GetPrimaryPodName(gs, getDbPodName(gs.Name, 0))
+		if err != nil || primaryPodName == "" {
+			klog.Errorf("Get Primary PodName err %s", err)
+			return nil
+		}
+		// 在主节点执行初始化命令
+		_, err = r.K8sClient.ExecCommand(gs, util.GetInitCommand, primaryPodName)
+		if err != nil {
+			klog.Errorf("init err %s", err)
+		}
+		// 执行成功，init修改为true
+		if find := strings.Contains(err.Error(), "CREATE ROLE") || strings.Contains(err.Error(), "already exists"); find {
+			modifyGs := gs.DeepCopy()
+			modifyGs.Spec.IsInit = true
+			if err := r.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error {

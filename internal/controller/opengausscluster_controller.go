@@ -22,7 +22,6 @@ import (
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/client-go/rest"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
@@ -37,9 +36,8 @@ import (
 
 // OpenGaussClusterReconciler reconciles a OpenGaussCluster object
 type OpenGaussClusterReconciler struct {
-	K8sClient  customClient.K8sClient
-	Scheme     *runtime.Scheme
-	KubeConfig *rest.Config
+	K8sClient customClient.K8sClient
+	Scheme    *runtime.Scheme
 
 	clusterManagement  service.ClusterManagementInterface
 	backupRecovery     service.BackupRecoveryInterface
@@ -93,6 +91,11 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 	if maintenance := gs.Spec.Maintenance; maintenance {
 		klog.Info(fmt.Sprintf("Manual maintenance, Name : %s, Namespace: %s", gs.Name, gs.Namespace))
 		return nil
+	}
+
+	//todo: init后续需要完善，在确定集群状态后，再触发改操作
+	if err := r.clusterManagement.InitMsg(gs); err != nil {
+		return err
 	}
 
 	// 运维

@@ -22,12 +22,12 @@ import (
 )
 
 type K8sClient struct {
-	client     client.Client
-	KubeConfig *rest.Config
+	client client.Client
+	config *rest.Config
 }
 
-func NewK8sClient(client client.Client) K8sClient {
-	return K8sClient{client: client}
+func NewK8sClient(client client.Client, config *rest.Config) K8sClient {
+	return K8sClient{client: client, config: config}
 }
 
 func (k *K8sClient) GetOpenGaussCluster(namespacedName types.NamespacedName) (*gsv1.OpenGaussCluster, error) {
@@ -330,7 +330,7 @@ func (k *K8sClient) ExecCommand(gs *gsv1.OpenGaussCluster, command []string, tar
 
 func (k *K8sClient) ExecToPodThroughAPI(command []string, containerName, podName, namespace string, stdin io.Reader) (string, string, error) {
 	klog.V(4).Info("exec To Pod Through API %v/%v -- %v", namespace, podName, command)
-	clientset, err := kubernetes.NewForConfig(k.KubeConfig)
+	clientset, err := kubernetes.NewForConfig(k.config)
 	req := clientset.CoreV1().RESTClient().Post().
 		Resource("pods").
 		Namespace(namespace).
@@ -355,7 +355,7 @@ func (k *K8sClient) ExecToPodThroughAPI(command []string, containerName, podName
 		fmt.Println("Request URL:", req.URL().String())
 	}
 
-	exec, err := remotecommand.NewSPDYExecutor(k.KubeConfig, "POST", req.URL())
+	exec, err := remotecommand.NewSPDYExecutor(k.config, "POST", req.URL())
 	if err != nil {
 		return "", "", fmt.Errorf("error while createing executor: %v", err)
 	}

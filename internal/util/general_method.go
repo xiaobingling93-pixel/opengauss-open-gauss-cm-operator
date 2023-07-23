@@ -4,6 +4,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"net"
 	gsv1 "openGauss-operator/api/v1"
 	"reflect"
 	"strconv"
@@ -59,4 +60,20 @@ func IsEmptyStruct(v interface{}) bool {
 		return false
 	}
 	return reflect.DeepEqual(v, reflect.Zero(t).Interface())
+}
+
+func ParseIP(s string) (net.IP, int) {
+	ip := net.ParseIP(s)
+	if ip == nil {
+		return nil, 0
+	}
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '.':
+			return ip, 4
+		case ':':
+			return ip, 6
+		}
+	}
+	return nil, 0
 }

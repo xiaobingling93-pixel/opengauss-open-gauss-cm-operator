@@ -105,7 +105,29 @@ const (
 	EnvNameMode                 = "mode"
 	EnvNameBackupFile           = "backupFile"
 	BackupRestartPolicyNever    = "Never"
+	EnvNameBrUsername           = "BrUsername"
+	EnvNameBrPassword           = "BrPassword"
+	BrUsername                  = "rep1"
+	BrPassword                  = "sdfg.1314"
+	EnvNameTransferUsername     = "TransferUsername"
+	EnvNameTransferPassword     = "TransferPassword"
+	TransferUsername            = "root"
+	TransferPassword            = "test#123"
+	EnvNameInstanceIp           = "instanceIp"
 )
+
+// init 创建账号密码、权限授权
+const (
+	InitCommandStr1 = "/bin/sh"
+	InitCommandStr2 = "-c"
+	InitCommandStr3 = "su - omm -c \"" +
+		"gs_guc reload -N all -I all -h 'host all all 0.0.0.0/0 sha256';" +
+		"gs_guc reload -N all -I all -h 'host replication all 0.0.0.0/0 sha256';" +
+		"gsql -d postgres -p 5432 -c \\\"   create user rep1 with sysadmin replication identified by 'asdfg.1314';   \\\";" +
+		"\""
+)
+
+var GetInitCommand = []string{InitCommandStr1, InitCommandStr2, InitCommandStr3}
 
 // clusterState
 const (

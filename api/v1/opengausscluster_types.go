@@ -52,6 +52,8 @@ type OpenGaussClusterSpec struct {
 	Switchover SwitchoverMessage `json:"switchover,omitempty"`
 	// 备机重建
 	StandbyReconstruct StandbyReconstructTemplate `json:"standbyReconstruct,omitempty"`
+	// 初始化(gauss账号密码、权限设置)
+	IsInit bool `json:"isInit,omitempty"`
 }
 
 type StandbyReconstructTemplate struct {

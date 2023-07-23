@@ -91,14 +91,14 @@ func main() {
 	}
 
 	if err = (&controller.OpenGaussClusterReconciler{
-		K8sClient: customClient.NewK8sClient(mgr.GetClient()),
+		K8sClient: customClient.NewK8sClient(mgr.GetClient(), mgr.GetConfig()),
 		Scheme:    mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "OpenGaussCluster")
 		os.Exit(1)
 	}
 	if err = (&controller.OpenGaussBackupRecoveryReconciler{
-		K8sClient: customClient.NewK8sClient(mgr.GetClient()),
+		K8sClient: customClient.NewK8sClient(mgr.GetClient(), mgr.GetConfig()),
 		Scheme:    mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "OpenGaussBackupRecovery")

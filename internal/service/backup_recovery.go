@@ -8,6 +8,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
@@ -364,7 +365,7 @@ func newCronJob(br *gsv1.OpenGaussBackupRecovery) *v1.CronJob {
 	}
 }
 
-func cronJobTemplate(br *gsv1.OpenGaussBackupRecovery) v1.JobTemplateSpec {
+func (r *BackupRecovery) cronJobTemplate(br *gsv1.OpenGaussBackupRecovery) v1.JobTemplateSpec {
 	ordinal, _ := util.GetPodOrdinal(br.Spec.CronBackup.PodName)
 	return v1.JobTemplateSpec{
 		Spec: v1.JobSpec{
@@ -377,7 +378,7 @@ func cronJobTemplate(br *gsv1.OpenGaussBackupRecovery) v1.JobTemplateSpec {
 						{
 							Name:         util.CronBackupContainerName,
 							Image:        br.Spec.Image,
-							Env:          setBrEnv(br),
+							Env:          r.setBrEnv(br, br.Spec.CronBackup.PodName),
 							Resources:    backupResources(),
 							VolumeMounts: brVolumeMount(),
 						},
@@ -400,11 +401,28 @@ func setRecoveryEnv(br *gsv1.OpenGaussBackupRecovery, ordinal int) []coreV1.EnvV
 	return env
 }
 
-func setBrEnv(br *gsv1.OpenGaussBackupRecovery) []coreV1.EnvVar {
+func (r *BackupRecovery) setBrEnv(br *gsv1.OpenGaussBackupRecovery, podName string) []coreV1.EnvVar {
+	pod, err := r.K8sClient.GetPod(br.Namespace, podName)
+	if err != nil {
+		klog.Error(err)
+	}
+	ipv4 := ""
+	ips := pod.Status.PodIPs
+	for i := range ips {
+		s := ips[i].IP
+		if _, i2 := util.ParseIP(s); i2 == 4 {
+			ipv4 = s
+		}
+	}
 	return []coreV1.EnvVar{
 		util.SetOneEnv(util.EnvNameAddress, br.Spec.Transfer.Address),
 		util.SetOneEnv(util.EnvNameMode, br.Spec.Transfer.Mode),
 		util.SetOneEnv("GS_PASSWORD", "Test@123"),
+		util.SetOneEnv(util.EnvNameBrUsername, util.BrUsername),
+		util.SetOneEnv(util.EnvNameBrPassword, util.BrPassword),
+		util.SetOneEnv(util.EnvNameTransferUsername, util.TransferUsername),
+		util.SetOneEnv(util.EnvNameTransferPassword, util.TransferPassword),
+		util.SetOneEnv(util.EnvNameInstanceIp, ipv4),
 	}
 }
 
@@ -645,7 +663,7 @@ func newBackupJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 						{
 							Name:         util.ManualBackupContainerName,
 							Image:        br.Spec.Image,
-							Env:          setBrEnv(br),
+							Env:          setBrEnv(br, bd.PodName),
 							Resources:    backupResources(),
 							VolumeMounts: brVolumeMount(),
 						},
