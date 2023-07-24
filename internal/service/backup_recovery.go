@@ -262,6 +262,7 @@ func initRecoveriesData(gs *gsv1.OpenGaussCluster) []gsv1.BrData {
 			continue
 		}
 		data[ordinal].Status = util.BrStageCreate
+		data[ordinal].BackupFile = recovery.BackFileName
 	}
 	return data
 }
@@ -332,7 +333,7 @@ func (r *BackupRecovery) ReconcileBrCronBackup(br *gsv1.OpenGaussBackupRecovery)
 	} else {
 		// Create CronJob
 		if !isExistCronJob {
-			newCronBackup := newCronJob(br)
+			newCronBackup := r.newCronJob(br)
 			if err := r.K8sClient.Create(newCronBackup); err != nil {
 				return err
 			}
@@ -349,7 +350,7 @@ func (r *BackupRecovery) ReconcileBrCronBackup(br *gsv1.OpenGaussBackupRecovery)
 	return nil
 }
 
-func newCronJob(br *gsv1.OpenGaussBackupRecovery) *v1.CronJob {
+func (r *BackupRecovery) newCronJob(br *gsv1.OpenGaussBackupRecovery) *v1.CronJob {
 	return &v1.CronJob{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getCronJobName(br.Name),
@@ -360,7 +361,7 @@ func newCronJob(br *gsv1.OpenGaussBackupRecovery) *v1.CronJob {
 		},
 		Spec: v1.CronJobSpec{
 			Schedule:    br.Spec.CronBackup.Time,
-			JobTemplate: cronJobTemplate(br),
+			JobTemplate: r.cronJobTemplate(br),
 		},
 	}
 }
@@ -391,8 +392,8 @@ func (r *BackupRecovery) cronJobTemplate(br *gsv1.OpenGaussBackupRecovery) v1.Jo
 	}
 }
 
-func setRecoveryEnv(br *gsv1.OpenGaussBackupRecovery, ordinal int) []coreV1.EnvVar {
-	env := setBrEnv(br)
+func (r *BackupRecovery) setRecoveryEnv(br *gsv1.OpenGaussBackupRecovery, ordinal int) []coreV1.EnvVar {
+	env := r.setBrEnv(br, getDbPodName(br.Name, ordinal))
 	backupFileEnv := coreV1.EnvVar{
 		Name:  util.EnvNameBackupFile,
 		Value: br.Spec.Recoveries[ordinal].BackupFile,
@@ -582,7 +583,7 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 					return err
 				}
 				// 不存在 create job
-				newBackup := newBackupJob(br, brBackup)
+				newBackup := r.newBackupJob(br, brBackup)
 				modifyBr.Spec.Backups[i].JobName = getManualBackupJobName(brBackup.PodName)
 				if err := r.K8sClient.Create(newBackup); err != nil {
 					return err
@@ -614,7 +615,7 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 	return nil
 }
 
-func newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
+func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 	ordinal, _ := util.GetPodOrdinal(bd.PodName)
 	return &v1.Job{
 		ObjectMeta: metaV1.ObjectMeta{
@@ -632,7 +633,7 @@ func newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 						{
 							Name:         util.ManualRecoveryContainerName,
 							Image:        br.Spec.Image,
-							Env:          setRecoveryEnv(br, ordinal),
+							Env:          r.setRecoveryEnv(br, ordinal),
 							Resources:    recoveryResources(),
 							VolumeMounts: brVolumeMount(),
 						},
@@ -645,7 +646,7 @@ func newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 	}
 }
 
-func newBackupJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
+func (r *BackupRecovery) newBackupJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 	ordinal, _ := util.GetPodOrdinal(bd.PodName)
 	return &v1.Job{
 		ObjectMeta: metaV1.ObjectMeta{
@@ -663,7 +664,7 @@ func newBackupJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 						{
 							Name:         util.ManualBackupContainerName,
 							Image:        br.Spec.Image,
-							Env:          setBrEnv(br, bd.PodName),
+							Env:          r.setBrEnv(br, bd.PodName),
 							Resources:    backupResources(),
 							VolumeMounts: brVolumeMount(),
 						},
@@ -714,7 +715,7 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 					return err
 				}
 				// 不存在 create job
-				newRecovery := newRecoveryJob(br, brRecovery)
+				newRecovery := r.newRecoveryJob(br, brRecovery)
 				modifyBr.Spec.Recoveries[i].JobName = getManualRecoveryJobName(brRecovery.PodName)
 				if err := r.K8sClient.Create(newRecovery); err != nil {
 					return err
