@@ -54,7 +54,23 @@ type OpenGaussClusterSpec struct {
 	StandbyReconstruct StandbyReconstructTemplate `json:"standbyReconstruct,omitempty"`
 	// 初始化(gauss账号密码、权限设置)
 	IsInit bool `json:"isInit,omitempty"`
+	// 集群操作类型
+	OperatorType string `json:"operatorType,omitempty"`
 }
+type ClusterOperatorType string
+
+const(
+	ClusterPhaseNone OpenGaussClusterState = ""
+	ClusterPhaseCreating  = "Creating"
+	ClusterPhaseRunning = "Running"
+	ClusterPhaseReconciling = "Reconciling"
+	ClusterPhaseUpdating = "Updating"
+
+	ClusterSwitch  ClusterOperatorType = "Switch"
+	ClusterResourceChange = "ResourceChange"
+	ClusterInstanceChage = "InstanceChange"
+	ClusterDrainPod = "DrainPod"
+)
 
 type StandbyReconstructTemplate struct {
 	ExecuteInstance string `json:"executeInstance,omitempty"`

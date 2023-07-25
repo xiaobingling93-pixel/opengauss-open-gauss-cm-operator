@@ -20,7 +20,9 @@ var _ ClusterManagementInterface = &ClusterManagement{}
 
 type ClusterManagementInterface interface {
 	ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
+	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error
 	InitMsg(gs *gsv1.OpenGaussCluster) error
+	UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error
 }
 
 type ClusterManagement struct {
@@ -79,6 +81,58 @@ func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster)
 	if err := r.reconcileAllTypePod(gs); err != nil {
 		return err
 	}
+
+	return nil
+}
+func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error {
+
+	// Reconcile Pvc/Pv
+	if err := r.reconcilePvAndPvc(gs); err != nil {
+		return err
+	}
+
+	// Reconcile ConfigMap
+	if err := r.reconcileConfigMap(gs); err != nil {
+		return err
+	}
+
+	// Reconcile Service
+	if err := r.reconcileAllTypeService(gs); err != nil {
+		return err
+	}
+
+	// Reconcile Pod
+	if err := r.reconcileAllTypePodAndStatus(gs,gsStatus); err != nil {
+		return err
+	}
+
+	return nil
+}
+func (r *ClusterManagement) reconcileAllTypePodAndStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error {
+
+	architecture := gs.Spec.Architecture
+
+	// Reconcile db pod
+	if err := r.reconcileDbPod(gs, gsStatus); err != nil {
+		return err
+	}
+
+	// Reconcile cms pod
+	if util.ArchitectureSplit == architecture {
+		if err := r.reconcileCmsPod(gs, gsStatus); err != nil {
+			return err
+		}
+	}
+
+	// Reconcile exporter pod
+	if err := r.reconcileExporterPod(gs); err != nil {
+		return err
+	}
+
+/*	// update status
+	if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+		return err
+	}*/
 
 	return nil
 }
@@ -504,8 +558,55 @@ func NewVersionedDbPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 	dbPod := getDbPodFromTemplate(gs, ordinal)
 
 	setDbVolume(gs, dbPod, ordinal)
+	
+	setDbReadnessAndLivenes(dbPod)
 
 	return dbPod
+}
+
+func setDbReadnessAndLivenes(dbpod *v1.Pod) {
+	 for i,container := range dbpod.Spec.Containers{
+	 	if  container.Name == util.ContainerNameGaussDb {
+	 		dbpod.Spec.Containers[i].ReadinessProbe = setReadness()
+	 		dbpod.Spec.Containers[i].LivenessProbe = setLiveness()
+		}
+	 }
+	
+}
+
+func setLiveness() *v1.Probe {
+	return &v1.Probe{
+		ProbeHandler: v1.ProbeHandler{
+			Exec: &v1.ExecAction{
+				Command: []string{
+					"sh","/readnesscheck.sh",
+				},
+			},
+		},
+		PeriodSeconds:       3,
+		InitialDelaySeconds: 5,
+		FailureThreshold:    3,
+		TimeoutSeconds:      3,
+		SuccessThreshold:    1,
+	}
+}
+
+func setReadness() *v1.Probe {
+	return &v1.Probe{
+		ProbeHandler: v1.ProbeHandler{
+			Exec: &v1.ExecAction{
+				Command: []string{
+					"sh","/livenesscheck.sh",
+				},
+			},
+		},
+		PeriodSeconds:       10,
+		InitialDelaySeconds: 300,
+		FailureThreshold:    3,
+		TimeoutSeconds:      3,
+		SuccessThreshold:    1,
+	}
+	
 }
 
 func getExporterPodFromTemplate(gs *gsv1.OpenGaussCluster) *v1.Pod {
@@ -1216,11 +1317,11 @@ func MakePodCondition(pod *v1.Pod) *gsv1.OpenGaussPodCondition {
 
 func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
-	if gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum {
+/*	if gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum {
 		gsStatus.State = "Running"
 	} else {
 		gsStatus.State = "Error"
-	}
+	}*/
 	gsStatus.Replicas = gs.Spec.DataNodeNum
 
 	fixedPodIp(gs, gsStatus)
