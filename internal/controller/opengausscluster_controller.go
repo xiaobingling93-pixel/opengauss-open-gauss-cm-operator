@@ -194,7 +194,7 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 		return nil
 	}
 
-	//todo: init后续需要完善，在确定集群状态后，再触发改操作
+/*	//todo: init后续需要完善，在确定集群状态后，再触发改操作
 	if err := r.clusterManagement.InitMsg(gs); err != nil {
 		return err
 	}
@@ -202,7 +202,7 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 	// 运维
 	if err := r.operationAndMaintenance(gs); err != nil {
 		return err
-	}
+	}*/
 
 	// 健康探测
 
