@@ -37,13 +37,13 @@ func (r *ClusterManagement) InitMsg(gs *gsv1.OpenGaussCluster) error {
 	state := gs.Status.State
 	if !gs.Spec.IsInit && state == "Running" {
 		// 获取主节点
-		primaryPodName, err := r.K8sClient.GetPrimaryPodName(gs, getDbPodName(gs.Name, 0))
+		primaryPodName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, getDbPodName(gs.Name, 0))
 		if err != nil || primaryPodName == "" {
 			klog.Errorf("Get Primary PodName err %s", err)
 			return nil
 		}
 		// 在主节点执行初始化命令
-		_, err = r.K8sClient.ExecCommand(gs, util.GetInitCommand, primaryPodName)
+		_, err = r.K8sClient.ExecCommand(gs.Namespace, util.GetInitCommand, primaryPodName)
 		if err != nil {
 			klog.Errorf("init err %s", err)
 		}

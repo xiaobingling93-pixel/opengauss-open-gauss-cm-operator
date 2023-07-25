@@ -8,6 +8,7 @@ import (
 	gsv1 "openGauss-operator/api/v1"
 	"reflect"
 	"strconv"
+	"strings"
 )
 
 func MakeOwnerRef(gs *gsv1.OpenGaussCluster) []metaV1.OwnerReference {
@@ -76,4 +77,11 @@ func ParseIP(s string) (net.IP, int) {
 		}
 	}
 	return nil, 0
+}
+
+func ReplaceData(commands []string, arg1 string) []string {
+	for index := range commands {
+		commands[index] = strings.Replace(commands[index], "${1}", arg1, -1)
+	}
+	return commands
 }

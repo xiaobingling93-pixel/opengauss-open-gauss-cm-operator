@@ -312,16 +312,16 @@ func (k *K8sClient) DeletePod(podName, namespace string) error {
 	return nil
 }
 
-func (k *K8sClient) GetPrimaryPodName(gs *gsv1.OpenGaussCluster, targetName string) (string, error) {
-	sourceName, err := k.ExecCommand(gs, util.GetPrimaryPodNameCommand, targetName)
+func (k *K8sClient) GetPrimaryPodName(namespace string, targetName string) (string, error) {
+	sourceName, err := k.ExecCommand(namespace, util.GetPrimaryPodNameCommand, targetName)
 	sourceName = strings.TrimRight(sourceName, "\n")
 	return sourceName, err
 }
 
-func (k *K8sClient) ExecCommand(gs *gsv1.OpenGaussCluster, command []string, targetName string) (string, error) {
-	stdout, stderr, err := k.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, gs.Namespace, nil)
+func (k *K8sClient) ExecCommand(namespace string, command []string, targetName string) (string, error) {
+	stdout, stderr, err := k.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, namespace, nil)
 	if err != nil || (stderr != "") || strings.Contains(stdout, "[ERR]") {
-		err := fmt.Errorf("gsClusterInstance: %v -- infoCmd: %v\n -- stdout: %v\n -- stderr: %v\n -- error: %v", gs.Name, command, stdout, stderr, err)
+		err := fmt.Errorf("gsClusterInstance: %v -- infoCmd: %v\n -- stdout: %v\n -- stderr: %v\n -- error: %v", targetName, command, stdout, stderr, err)
 		klog.Errorf(err.Error())
 		return "", err
 	}

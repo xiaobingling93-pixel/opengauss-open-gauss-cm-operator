@@ -13,6 +13,7 @@ import (
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
 	"reflect"
+	"strings"
 )
 
 type BackupRecoveryInterface interface {
@@ -368,8 +369,10 @@ func (r *BackupRecovery) newCronJob(br *gsv1.OpenGaussBackupRecovery) *v1.CronJo
 
 func (r *BackupRecovery) cronJobTemplate(br *gsv1.OpenGaussBackupRecovery) v1.JobTemplateSpec {
 	ordinal, _ := util.GetPodOrdinal(br.Spec.CronBackup.PodName)
+	backoffLimit := int32(util.BackoffLimit)
 	return v1.JobTemplateSpec{
 		Spec: v1.JobSpec{
+			BackoffLimit: &backoffLimit,
 			Template: coreV1.PodTemplateSpec{
 				Spec: coreV1.PodSpec{
 					Volumes: []coreV1.Volume{
@@ -617,6 +620,7 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 
 func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 	ordinal, _ := util.GetPodOrdinal(bd.PodName)
+	backoffLimit := int32(util.BackoffLimit)
 	return &v1.Job{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getManualRecoveryJobName(bd.PodName),
@@ -624,6 +628,7 @@ func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv
 			OwnerReferences: util.MakeBrOwnerRef(br),
 		},
 		Spec: v1.JobSpec{
+			BackoffLimit: &backoffLimit,
 			Template: coreV1.PodTemplateSpec{
 				Spec: coreV1.PodSpec{
 					Volumes: []coreV1.Volume{
@@ -648,6 +653,7 @@ func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv
 
 func (r *BackupRecovery) newBackupJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 	ordinal, _ := util.GetPodOrdinal(bd.PodName)
+	backoffLimit := int32(util.BackoffLimit)
 	return &v1.Job{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getManualBackupJobName(bd.PodName),
@@ -655,6 +661,7 @@ func (r *BackupRecovery) newBackupJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.
 			OwnerReferences: util.MakeBrOwnerRef(br),
 		},
 		Spec: v1.JobSpec{
+			BackoffLimit: &backoffLimit,
 			Template: coreV1.PodTemplateSpec{
 				Spec: coreV1.PodSpec{
 					Volumes: []coreV1.Volume{
@@ -701,15 +708,55 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 			succeeded := int(job.Status.Succeeded)
 			failed := int(job.Status.Failed)
 			if succeeded == 1 {
+				// 获取数据节点nodeId
+				nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandGetDataNodeId, brRecovery.PodName), brRecovery.PodName)
+				if err != nil {
+					return err
+				}
+				nodeId = strings.Replace(nodeId, "\n", "", -1)
+				// 启动数据节点
+				startLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandstartDn, nodeId), brRecovery.PodName)
+				klog.Info(startLog)
+				if err != nil {
+					return err
+				}
+				// 修改恢复状态
 				modifyBr.Spec.Recoveries[i].Status = util.BrStageSucceed
 			}
 			if failed == 1 {
 				modifyBr.Spec.Recoveries[i].Status = util.BrStageFailed
 			}
+			// 删除目录防止健康健康探针 /prohibition
+			if _, err := r.K8sClient.ExecCommand(br.Namespace, util.CommandRmProhibition, brRecovery.PodName); err != nil {
+				//if !strings.Contains(err.Error(), "File exists") {
+				return err
+				//}
+			}
 		}
 
 		// create 创建job
 		if brStatus == util.BrStageCreate {
+			// 创建目录防止健康健康探针
+			if _, err := r.K8sClient.ExecCommand(br.Namespace, util.CommandMkdirProhibition, brRecovery.PodName); err != nil {
+				if !strings.Contains(err.Error(), "File exists") {
+					return err
+				}
+			}
+			// 获取数据节点nodeId
+			nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandGetDataNodeId, brRecovery.PodName), brRecovery.PodName)
+			if err != nil {
+				return err
+			}
+			nodeId = strings.Replace(nodeId, "\n", "", -1)
+
+			// 停止数据节点
+			stopLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandStopDn, nodeId), brRecovery.PodName)
+			klog.Info(stopLog)
+			if err != nil {
+				return err
+			}
+
+			// 创建恢复任务
 			if _, err := r.K8sClient.GetJob(brRecovery.JobName, br.Namespace); err != nil {
 				if !errors.IsNotFound(err) {
 					return err
@@ -727,15 +774,15 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 
 		// "" 删除备份 job，去除其他字段
 		if brStatus == util.BrStageStop {
+
 			job, err := r.K8sClient.GetJob(getManualRecoveryJobName(brRecovery.PodName), br.Namespace)
-			if err != nil {
-				if errors.IsNotFound(err) {
-					continue
-				}
+			if err != nil && !errors.IsNotFound(err) {
 				return err
 			}
-			if err := r.K8sClient.DeleteJob(job); err != nil {
-				return err
+			if !errors.IsNotFound(err) {
+				if err := r.K8sClient.DeleteJob(job); err != nil {
+					return err
+				}
 			}
 		}
 	}

@@ -44,7 +44,7 @@ func (r *Switchover) ReconcileSwitchover(gs *gsv1.OpenGaussCluster, status, sour
 			klog.Info("The sourceName and targetName are the same, don‘t need to switch.")
 		} else {
 			status = util.Switching
-			_, err := r.K8sClient.ExecCommand(gs, util.SwitchoverCommand, targetMasterPod)
+			_, err := r.K8sClient.ExecCommand(gs.Namespace, util.SwitchoverCommand, targetMasterPod)
 			if err == nil {
 				if err = r.updateSwitchoverStatus(gs, status, sourceMasterPod, targetMasterPod); err != nil {
 					return err
@@ -59,7 +59,7 @@ func (r *Switchover) ReconcileSwitchover(gs *gsv1.OpenGaussCluster, status, sour
 	if status == util.Switching {
 		// get primary pod name
 		for i := 1; i < 4; i++ {
-			sourceName, err := r.K8sClient.GetPrimaryPodName(gs, targetMasterPod)
+			sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
 			if sourceName == "" {
 				klog.Errorf("get Primary pod name err %s", err)
 				return err

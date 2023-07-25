@@ -1,9 +1,11 @@
 package service
 
 import (
+	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
+	"strings"
 )
 
 var _ StandbyReconstructInterface = &StandbyReconstruct{}
@@ -31,14 +33,25 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 
 	if sr.Status == util.SrStageCreate {
 		// 判断ExecuteInstance是否正常，不正常结束
+		executeInstance := sr.ExecuteInstance
 
+		execCommand, err := s.K8sClient.ExecCommand(gs.Namespace, util.GetInstanceStatusCommand, executeInstance)
+		if err != nil {
+			return err
+		}
+		arr := strings.Fields(execCommand)
+		for i, s2 := range arr {
+			klog.Info(i)
+			klog.Info(s2)
+
+		}
 		// 获取problemInstance的nodeId
 
 		// 执行命令（考虑是否能够直接获取结果，或者），修改状态为running
 		// 在那个节点执行 执行cm_ctl build -n 2 -D /opengauss/cluster/datanode/dn1 命令
 
 		//modifyGs.Spec.StandbyReconstruct.Status = util.SrStageRunning
-		modifyGs.Spec.StandbyReconstruct.Status = util.SrStageSucceed
+		//modifyGs.Spec.StandbyReconstruct.Status = util.SrStageSucceed
 	} else if sr.Status == util.SrStageRunning {
 		// 判断是否执行结束，后续考虑启动一个携程，每分钟登录从节点，判断是否执行完毕
 		// 确定执行完毕后，判断状态，结束备机重建

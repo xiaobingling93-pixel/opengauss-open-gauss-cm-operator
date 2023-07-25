@@ -53,18 +53,6 @@ const (
 	MountPatGaussData          = "/opengauss/cluster"
 )
 
-// gauss db command
-const (
-	DbCommandStr1 = "bash"
-	DbCommandStr2 = "-c"
-	DbCommandStr3 = "> echo -e \"omm soft nofile 640000\\n omm hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
-		"echo -e \"root soft nofile 640000\\n root hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
-		"ulimit -n 640000;\n" +
-		"bash /entrypoint.sh; "
-)
-
-var GaussDbCommand = []string{DbCommandStr1, DbCommandStr2, DbCommandStr3}
-
 const (
 	GsPassword                 = "test@123"
 	CmsPodNum                  = 3
@@ -114,20 +102,8 @@ const (
 	TransferUsername            = "root"
 	TransferPassword            = "test#123"
 	EnvNameInstanceIp           = "instanceIp"
+	BackoffLimit                = 3
 )
-
-// init 创建账号密码、权限授权
-const (
-	InitCommandStr1 = "/bin/sh"
-	InitCommandStr2 = "-c"
-	InitCommandStr3 = "su - omm -c \"" +
-		"gs_guc reload -N all -I all -h 'host all all 0.0.0.0/0 sha256';" +
-		"gs_guc reload -N all -I all -h 'host replication all 0.0.0.0/0 sha256';" +
-		"gsql -d postgres -p 5432 -c \\\"   create user rep1 with sysadmin replication identified by 'asdfg.1314';   \\\";" +
-		"\""
-)
-
-var GetInitCommand = []string{InitCommandStr1, InitCommandStr2, InitCommandStr3}
 
 // clusterState
 const (

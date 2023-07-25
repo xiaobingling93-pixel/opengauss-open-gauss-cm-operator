@@ -59,7 +59,7 @@ func (r *ResourceAdjust) resourceSpecificationAdjustment(gs *gsv1.OpenGaussClust
 	}
 
 	// get primary pod name
-	primaryPodName, err := r.K8sClient.GetPrimaryPodName(gs, pod0.Name)
+	primaryPodName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, pod0.Name)
 	if primaryPodName == "" {
 		klog.Errorf("get Primary pod name err %s", err)
 		return err
@@ -115,7 +115,7 @@ func (r *ResourceAdjust) resourceSpecificationAdjustment(gs *gsv1.OpenGaussClust
 	// switchover
 	for i := 0; i < 10; i++ {
 		time.Sleep(20 * time.Second)
-		msg, err := r.K8sClient.GetPrimaryPodName(gs, switchoverPod.Name)
+		msg, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, switchoverPod.Name)
 		if err == nil {
 			if primaryPodName == msg {
 				if err := r.Switchover.ReconcileSwitchover(gs, util.NeedSwitch, primaryPod.Name, switchoverPod.Name); err != nil {
