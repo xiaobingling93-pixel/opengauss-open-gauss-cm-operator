@@ -1,6 +1,7 @@
 package util
 
 import (
+	"errors"
 	v1 "k8s.io/api/core/v1"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -84,4 +85,8 @@ func ReplaceData(commands []string, arg1 string) []string {
 		commands[index] = strings.Replace(commands[index], "${1}", arg1, -1)
 	}
 	return commands
+}
+
+func ReturnError(title string, err error) error {
+	return errors.New(title + err.Error())
 }

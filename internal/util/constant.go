@@ -131,3 +131,8 @@ const (
 	SrStageSucceed = "succeed"
 	SrStageFailed  = "failed"
 )
+
+// Datanode State
+const (
+	DnStateNormal = "Normal"
+)

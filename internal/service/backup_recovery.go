@@ -715,7 +715,7 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 				}
 				nodeId = strings.Replace(nodeId, "\n", "", -1)
 				// 启动数据节点
-				startLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandstartDn, nodeId), brRecovery.PodName)
+				startLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandStartDn, nodeId), brRecovery.PodName)
 				klog.Info(startLog)
 				if err != nil {
 					return err

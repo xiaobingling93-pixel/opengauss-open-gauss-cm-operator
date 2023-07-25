@@ -1,10 +1,12 @@
 package service
 
 import (
+	"github.com/pkg/errors"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
+	"strconv"
 	"strings"
 )
 
@@ -32,30 +34,40 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 	}
 
 	if sr.Status == util.SrStageCreate {
-		// 判断ExecuteInstance是否正常，不正常结束
-		executeInstance := sr.ExecuteInstance
 
-		execCommand, err := s.K8sClient.ExecCommand(gs.Namespace, util.GetInstanceStatusCommand, executeInstance)
+		if err := s.judgeNormalStateWithInstance(sr.ExecuteInstance, gs.Namespace); err != nil {
+
+		}
+		// 判断ExecuteInstance是否正常，不正常结束
+
+		// 在正常节点执行获取problemInstance的nodeId
+		problemInstance := sr.ProblemInstance
+		problemInstanceNodeId, err := s.K8sClient.ExecCommand(gs.Namespace, util.ReplaceData(util.CommandGetDataNodeId, problemInstance), executeInstance)
 		if err != nil {
+			klog.Error("Get Instance Node Id Error: ", err)
 			return err
 		}
-		arr := strings.Fields(execCommand)
-		for i, s2 := range arr {
-			klog.Info(i)
-			klog.Info(s2)
-
+		problemInstanceNodeId = strings.Replace(problemInstanceNodeId, "\n", "", -1)
+		nodeId, err := strconv.Atoi(problemInstanceNodeId)
+		if err != nil {
+			klog.Error("Check Instance Node Id Error: ", err)
+			return err
 		}
-		// 获取problemInstance的nodeId
+		if nodeId < 1 || nodeId > int(*gs.Spec.DataNodeNum) {
+			err = errors.New("Check Instance Node Id Out of range : " + problemInstanceNodeId)
+			klog.Error(err)
+			return err
+		}
 
-		// 执行命令（考虑是否能够直接获取结果，或者），修改状态为running
-		// 在那个节点执行 执行cm_ctl build -n 2 -D /opengauss/cluster/datanode/dn1 命令
+		commandStandbyReconstruct := util.ReplaceData(util.CommandStandbyReconstruct, problemInstanceNodeId)
+		_, err = s.K8sClient.ExecCommand(gs.Namespace, commandStandbyReconstruct, executeInstance)
+		if err != nil {
+			modifyGs.Spec.StandbyReconstruct.Status = util.SrStageFailed
+			klog.Error(err)
+		} else {
+			modifyGs.Spec.StandbyReconstruct.Status = util.SrStageSucceed
+		}
 
-		//modifyGs.Spec.StandbyReconstruct.Status = util.SrStageRunning
-		//modifyGs.Spec.StandbyReconstruct.Status = util.SrStageSucceed
-	} else if sr.Status == util.SrStageRunning {
-		// 判断是否执行结束，后续考虑启动一个携程，每分钟登录从节点，判断是否执行完毕
-		// 确定执行完毕后，判断状态，结束备机重建
-		// 执行后，如何判断是否执行成功   对于较大数据的命令  可能要等待很久，如何去判断
 	}
 
 	// 判断是否需要update cr
@@ -65,6 +77,22 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 		}
 	}
 
+	return nil
+}
+
+func (s *StandbyReconstruct) judgeNormalStateWithInstance(instance string, namespace string) error {
+
+	commandGetInstanceStatus := util.ReplaceData(util.CommandGetInstanceStatus, instance)
+	executeInstanceState, err := s.K8sClient.ExecCommand(namespace, commandGetInstanceStatus, instance)
+	if err != nil {
+		return util.ReturnError("Get Instance Status Error: ", err)
+	}
+
+	if strings.Replace(executeInstanceState, "\n", "", -1) != util.DnStateNormal {
+		err = errors.New("Execute Instance DnState Not Normal : " + executeInstanceState)
+		klog.Error(err)
+		return err
+	}
 	return nil
 }
 

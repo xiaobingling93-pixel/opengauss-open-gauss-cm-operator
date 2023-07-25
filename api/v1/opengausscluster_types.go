@@ -76,7 +76,8 @@ type StandbyReconstructTemplate struct {
 	ExecuteInstance string `json:"executeInstance,omitempty"`
 	ProblemInstance string `json:"problemInstance,omitempty"`
 	// create running succeed failed
-	Status string `json:"status,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 type DBStorageTemplate struct {

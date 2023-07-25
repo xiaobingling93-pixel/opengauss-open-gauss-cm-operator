@@ -46,11 +46,19 @@ const getDataNodeId = "su - omm -c \" " +
 
 var CommandGetDataNodeId = []string{commandStr1, commandStr2, getDataNodeId}
 
-// 启动数据节点，不会被cma拉起
+// 启动数据节点
 const startDn = "su - omm -c 'cm_ctl start -n ${1} -D /opengauss/cluster/datanode/dn1' "
 
-var CommandstartDn = []string{commandStr1, commandStr2, startDn}
+var CommandStartDn = []string{commandStr1, commandStr2, startDn}
 
-const srCommandGetInstances = "su - omm -c \"cm_ctl query -Cv | grep '|' |tr '|' '\\n'  \"  "
+// 获取实例状态
+const getInstanceStatus = "su - omm -c \" " +
+	"    cm_ctl query -Cv | grep '|' |tr '|' '\\n' | grep '${1}'  " +
+	"\" | awk '{print$6}' "
 
-var GetInstanceStatusCommand = []string{commandStr1, commandStr2, srCommandGetInstances}
+var CommandGetInstanceStatus = []string{commandStr1, commandStr2, getInstanceStatus}
+
+// 备机重建
+const standbyReconstruct = "su - omm -c 'cm_ctl build -n ${1} -D /opengauss/cluster/datanode/dn1' "
+
+var CommandStandbyReconstruct = []string{commandStr1, commandStr2, standbyReconstruct}
