@@ -2,12 +2,14 @@ package service
 
 import (
 	"github.com/pkg/errors"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var _ StandbyReconstructInterface = &StandbyReconstruct{}
@@ -33,55 +35,106 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 		return nil
 	}
 
+	defer func() {
+		// update StandbyReconstruct
+		if !isEqualStandbyReconstruct(gs.Spec.StandbyReconstruct, modifyGs.Spec.StandbyReconstruct) {
+			if err := s.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+				klog.Error(err)
+			}
+		}
+	}()
+
 	if sr.Status == util.SrStageCreate {
 
-		if err := s.judgeNormalStateWithInstance(sr.ExecuteInstance, gs.Namespace); err != nil {
-
-		}
 		// 判断ExecuteInstance是否正常，不正常结束
+		if err := s.judgeNormalStateWithInstance(sr.ExecuteInstance, gs.Namespace); err != nil {
+			modifyGs.Spec.StandbyReconstruct.Status = util.SrStageFailed
+			modifyGs.Spec.StandbyReconstruct.Message = err.Error()
+			return err
+		}
 
 		// 在正常节点执行获取problemInstance的nodeId
-		problemInstance := sr.ProblemInstance
-		problemInstanceNodeId, err := s.K8sClient.ExecCommand(gs.Namespace, util.ReplaceData(util.CommandGetDataNodeId, problemInstance), executeInstance)
-		if err != nil {
-			klog.Error("Get Instance Node Id Error: ", err)
-			return err
-		}
-		problemInstanceNodeId = strings.Replace(problemInstanceNodeId, "\n", "", -1)
-		nodeId, err := strconv.Atoi(problemInstanceNodeId)
-		if err != nil {
-			klog.Error("Check Instance Node Id Error: ", err)
-			return err
-		}
-		if nodeId < 1 || nodeId > int(*gs.Spec.DataNodeNum) {
-			err = errors.New("Check Instance Node Id Out of range : " + problemInstanceNodeId)
-			klog.Error(err)
-			return err
-		}
-
-		commandStandbyReconstruct := util.ReplaceData(util.CommandStandbyReconstruct, problemInstanceNodeId)
-		_, err = s.K8sClient.ExecCommand(gs.Namespace, commandStandbyReconstruct, executeInstance)
+		problemInstanceNodeId, err := s.getProblemInstanceNodeId(gs)
 		if err != nil {
 			modifyGs.Spec.StandbyReconstruct.Status = util.SrStageFailed
-			klog.Error(err)
-		} else {
-			modifyGs.Spec.StandbyReconstruct.Status = util.SrStageSucceed
-		}
-
-	}
-
-	// 判断是否需要update cr
-	if !isEqualStandbyReconstruct(gs.Spec.StandbyReconstruct, modifyGs.Spec.StandbyReconstruct) {
-		if err := s.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+			modifyGs.Spec.StandbyReconstruct.Message = err.Error()
 			return err
 		}
-	}
+		modifyGs.Spec.StandbyReconstruct.Status = util.SrStageRunning
+		now := time.Now()
+		modifyGs.Annotations[util.SrAnnotationStartTimeKey] = now.Format(util.TimeFormat)
 
+		// 执行备机重建命令
+		go s.execStandbyReconstruct(gs, problemInstanceNodeId)
+	}
+	if sr.Status == util.SrStageRunning {
+		startTimeStr := modifyGs.Annotations[util.SrAnnotationStartTimeKey]
+		startTime, _ := time.Parse(util.TimeFormat, startTimeStr)
+		endTime := startTime.AddDate(0, 0, 1)
+		now := time.Now()
+		if now.Before(endTime) {
+			return nil
+		}
+		delete(modifyGs.Annotations, util.SrAnnotationStartTimeKey)
+		modifyGs.Spec.StandbyReconstruct.Status = util.SrStageFailed
+		modifyGs.Spec.StandbyReconstruct.Message = "Time Out " + startTimeStr
+	}
 	return nil
 }
 
-func (s *StandbyReconstruct) judgeNormalStateWithInstance(instance string, namespace string) error {
+func (s *StandbyReconstruct) execStandbyReconstruct(gs *gsv1.OpenGaussCluster, problemInstanceNodeId string) {
+	standbyReconstructStatus := util.SrStageRunning
+	standbyReconstructMsg := ""
+	commandStandbyReconstruct := util.ReplaceData(util.CommandStandbyReconstruct, problemInstanceNodeId)
+	if _, err := s.K8sClient.ExecCommand(gs.Namespace, commandStandbyReconstruct, gs.Spec.StandbyReconstruct.ExecuteInstance); err != nil {
+		standbyReconstructStatus = util.SrStageFailed
+		standbyReconstructMsg = err.Error()
+	} else {
+		standbyReconstructStatus = util.SrStageSucceed
+	}
+	namespacedName := types.NamespacedName{
+		Namespace: gs.Namespace,
+		Name:      gs.Name,
+	}
+	newGs, err := s.K8sClient.GetOpenGaussCluster(namespacedName)
+	if err != nil {
+		klog.Error(err)
+		return
+	}
+	reconstruct := newGs.Spec.StandbyReconstruct
+	if util.IsEmptyStruct(reconstruct) || reconstruct.Status != util.SrStageRunning {
+		klog.Error(errors.New("Update Standby Reconstruct Error"))
+		return
+	}
+	newModifyGs := newGs.DeepCopy()
+	newModifyGs.Spec.StandbyReconstruct.Status = standbyReconstructStatus
+	newModifyGs.Spec.StandbyReconstruct.Message = standbyReconstructMsg
+	delete(newModifyGs.Annotations, util.SrAnnotationStartTimeKey)
 
+	if err := s.K8sClient.UpdateOpenGaussClusterObject(newModifyGs, newGs); err != nil {
+		klog.Error(err)
+	}
+
+}
+
+func (s *StandbyReconstruct) getProblemInstanceNodeId(gs *gsv1.OpenGaussCluster) (string, error) {
+	sr := gs.Spec.StandbyReconstruct
+	problemInstanceNodeId, err := s.K8sClient.ExecCommand(gs.Namespace, util.ReplaceData(util.CommandGetDataNodeId, sr.ProblemInstance), sr.ExecuteInstance)
+	if err != nil {
+		return "", util.ReturnError("Get Instance Node Id Error: ", err)
+	}
+	problemInstanceNodeId = strings.Replace(problemInstanceNodeId, "\n", "", -1)
+	nodeId, err := strconv.Atoi(problemInstanceNodeId)
+	if err != nil {
+		return "", util.ReturnError("Check Instance Node Id Error: ", err)
+	}
+	if nodeId < 1 || nodeId > int(*gs.Spec.DataNodeNum) {
+		return "", util.ReturnError("Check Instance Node Id Out of range : ", errors.New(problemInstanceNodeId))
+	}
+	return problemInstanceNodeId, nil
+}
+
+func (s *StandbyReconstruct) judgeNormalStateWithInstance(instance string, namespace string) error {
 	commandGetInstanceStatus := util.ReplaceData(util.CommandGetInstanceStatus, instance)
 	executeInstanceState, err := s.K8sClient.ExecCommand(namespace, commandGetInstanceStatus, instance)
 	if err != nil {
@@ -89,14 +142,11 @@ func (s *StandbyReconstruct) judgeNormalStateWithInstance(instance string, names
 	}
 
 	if strings.Replace(executeInstanceState, "\n", "", -1) != util.DnStateNormal {
-		err = errors.New("Execute Instance DnState Not Normal : " + executeInstanceState)
-		klog.Error(err)
-		return err
+		return util.ReturnError("Execute Instance DnState Not Normal :", errors.New(executeInstanceState))
 	}
 	return nil
 }
 
 func isEqualStandbyReconstruct(old gsv1.StandbyReconstructTemplate, new gsv1.StandbyReconstructTemplate) bool {
-
-	return old.Status == new.Status
+	return old.Status == new.Status && old.Message == new.Message
 }

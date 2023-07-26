@@ -80,7 +80,7 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 	}
 
 	if err := r.reconcileOpenGauss(gs); err != nil {
-
+		klog.Error(err)
 	}
 
 	return reconcile.Result{}, nil
@@ -93,50 +93,50 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 		return nil
 	}
 	// todo 待封装
-    // 进行集群基础资源检查，不存在则创建
+	// 进行集群基础资源检查，不存在则创建
 	gsStatus := &gsv1.OpenGaussClusterStatus{}
-	if err :=r.clusterManagement.ReconcileOpenGaussClusterAndStatus(gs,gsStatus); err != nil {
-       return err
+	if err := r.clusterManagement.ReconcileOpenGaussClusterAndStatus(gs, gsStatus); err != nil {
+		return err
 	}
-	isOperator :=gs.Spec.OperatorType !=""
-	operatorType :=gsv1.ClusterOperatorType(gs.Spec.OperatorType)
+	isOperator := gs.Spec.OperatorType != ""
+	operatorType := gsv1.ClusterOperatorType(gs.Spec.OperatorType)
 	//设置集群状态
-	if gs.Status.State == gsv1.ClusterPhaseNone{
+	if gs.Status.State == gsv1.ClusterPhaseNone {
 		gsStatus.State = gsv1.ClusterPhaseCreating
 		gs.Status = *gsStatus
-		if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs,gsStatus); err !=nil{
-		  return err
+		if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+			return err
 		}
 		return nil
-	}else if isOperator && (gs.Status.State == gsv1.ClusterPhaseRunning || gs.Status.State == gsv1.ClusterPhaseReconciling){
+	} else if isOperator && (gs.Status.State == gsv1.ClusterPhaseRunning || gs.Status.State == gsv1.ClusterPhaseReconciling) {
 		gsStatus.State = gsv1.ClusterPhaseUpdating
 		gs.Status = *gsStatus
-		switch operatorType{
+		switch operatorType {
 		case gsv1.ClusterSwitch:
 			//todo 业务逻辑
 
-			if err :=r.clusterManagement.UpdateOpenGaussClusterStatus(gs,gsStatus);err !=nil{
+			if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
 			return nil
 		case gsv1.ClusterResourceChange:
 			//todo
 
-			if err :=r.clusterManagement.UpdateOpenGaussClusterStatus(gs,gsStatus);err !=nil{
+			if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
 			return nil
 		case gsv1.ClusterInstanceChage:
 			//todo
 
-			if err :=r.clusterManagement.UpdateOpenGaussClusterStatus(gs,gsStatus);err !=nil{
+			if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
 			return nil
 		case gsv1.ClusterDrainPod:
 			//todo
 
-			if err :=r.clusterManagement.UpdateOpenGaussClusterStatus(gs,gsStatus);err !=nil{
+			if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
 			return nil
@@ -145,72 +145,72 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 
 			return nil
 		}
-	}else if gs.Status.State != gsv1.ClusterPhaseNone{
+	} else if gs.Status.State != gsv1.ClusterPhaseNone {
 		//todo
 		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
 		//checkOpenGaussClusterStatus
-		ok := (gsStatus.CurrentReplicas == * gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas ==3)  //&&checkOpenGaussClusterStatus
-		if ok{
-		   if isOperator && gs.Status.State == gsv1.ClusterPhaseUpdating {
-               //更新CRD,去掉gs 标签，update gs
-              gsmodify := gs.DeepCopy()
-			   switch operatorType {
-			   case gsv1.ClusterSwitch:
-			   	   //todo 判断更新完成
+		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3) //&&checkOpenGaussClusterStatus
+		if ok {
+			if isOperator && gs.Status.State == gsv1.ClusterPhaseUpdating {
+				//更新CRD,去掉gs 标签，update gs
+				gsmodify := gs.DeepCopy()
+				switch operatorType {
+				case gsv1.ClusterSwitch:
+					//todo 判断更新完成
 
-			   	   gsmodify.Spec.OperatorType = ""
-			   	   gsmodify.Spec.Switchover.Status = "Complete"
-			   	   if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify,gs); err != nil{
-			   	   	return err
-				   }
-			   	   return nil
-			   case gsv1.ClusterResourceChange:
-				   //todo 判断更新完成
+					gsmodify.Spec.OperatorType = ""
+					gsmodify.Spec.Switchover.Status = "Complete"
+					if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
+						return err
+					}
+					return nil
+				case gsv1.ClusterResourceChange:
+					//todo 判断更新完成
 
-				   return nil
-			   case gsv1.ClusterInstanceChage:
-				   //todo 判断更新完成
+					return nil
+				case gsv1.ClusterInstanceChage:
+					//todo 判断更新完成
 
-				   return nil
-			   case gsv1.ClusterDrainPod:
-				   //todo 判断更新完成
-				   return nil
-			   default:
-				    //todo
-				    return nil
-			   }
-		   }
-		   gsStatus.State = gsv1.ClusterPhaseRunning
-		}else {
+					return nil
+				case gsv1.ClusterDrainPod:
+					//todo 判断更新完成
+					return nil
+				default:
+					//todo
+					return nil
+				}
+			}
+			gsStatus.State = gsv1.ClusterPhaseRunning
+		} else {
 			if gs.Status.State == gsv1.ClusterPhaseRunning {
 				gsStatus.State = gsv1.ClusterPhaseReconciling
 				//10s 增加1次 reconcile
 			}
 		}
 		gs.Status = *gsStatus
-		if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs,gsStatus); err !=nil{
+		if err := r.clusterManagement.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 			return err
 		}
 		return nil
 	}
 
-/*	//todo: init后续需要完善，在确定集群状态后，再触发改操作
-	if err := r.clusterManagement.InitMsg(gs); err != nil {
-		return err
-	}
+	/*	//todo: init后续需要完善，在确定集群状态后，再触发改操作
+		if err := r.clusterManagement.InitMsg(gs); err != nil {
+			return err
+		}
 
-	// 运维
-	if err := r.operationAndMaintenance(gs); err != nil {
-		return err
-	}*/
+		// 运维
+		if err := r.operationAndMaintenance(gs); err != nil {
+			return err
+		}*/
 
 	// 健康探测
 
-/*	// 生命周期,更新状态status
-	if err := r.clusterManagement.ReconcileOpenGaussCluster(gs); err != nil {
-		return err
-	}
-*/
+	/*	// 生命周期,更新状态status
+		if err := r.clusterManagement.ReconcileOpenGaussCluster(gs); err != nil {
+			return err
+		}
+	*/
 	return nil
 }
 

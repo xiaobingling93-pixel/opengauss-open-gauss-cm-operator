@@ -47,7 +47,7 @@ const getDataNodeId = "su - omm -c \" " +
 var CommandGetDataNodeId = []string{commandStr1, commandStr2, getDataNodeId}
 
 // 启动数据节点
-const startDn = "su - omm -c 'cm_ctl start -n ${1} -D /opengauss/cluster/datanode/dn1' "
+const startDn = "su - omm -c 'cm_ctl start -n ${1} -D /opengauss/cluster/datanode/dn1'"
 
 var CommandStartDn = []string{commandStr1, commandStr2, startDn}
 

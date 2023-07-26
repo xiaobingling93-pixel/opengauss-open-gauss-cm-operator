@@ -134,13 +134,24 @@ var GetPodsStateCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2,
 
 // standby reconstruct
 const (
-	SrStageCreate  = "create"
-	SrStageRunning = "running"
-	SrStageSucceed = "succeed"
-	SrStageFailed  = "failed"
+	SrStageCreate            = "create"
+	SrStageRunning           = "running"
+	SrStageSucceed           = "succeed"
+	SrStageFailed            = "failed"
+	SrAnnotationStartTimeKey = "StandbyReconstructStartTime"
+	TimeFormat               = "2006-01-02 15:04:05"
 )
 
 // Datanode State
 const (
 	DnStateNormal = "Normal"
+)
+
+// instance migration
+const (
+	ImStageCreate            = "create"
+	ImStageRunning           = "running"
+	ImStageSucceed           = "succeed"
+	ImStageFailed            = "failed"
+	ImAnnotationStartTimeKey = "StandbyReconstructStartTime"
 )

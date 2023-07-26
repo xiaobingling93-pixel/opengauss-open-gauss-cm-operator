@@ -20,9 +20,9 @@ var _ ClusterManagementInterface = &ClusterManagement{}
 
 type ClusterManagementInterface interface {
 	ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
-	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error
+	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 	InitMsg(gs *gsv1.OpenGaussCluster) error
-	UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error
+	UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 }
 
 type ClusterManagement struct {
@@ -84,7 +84,7 @@ func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster)
 
 	return nil
 }
-func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error {
+func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
 	// Reconcile Pvc/Pv
 	if err := r.reconcilePvAndPvc(gs); err != nil {
@@ -102,13 +102,13 @@ func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaus
 	}
 
 	// Reconcile Pod
-	if err := r.reconcileAllTypePodAndStatus(gs,gsStatus); err != nil {
+	if err := r.reconcileAllTypePodAndStatus(gs, gsStatus); err != nil {
 		return err
 	}
 
 	return nil
 }
-func (r *ClusterManagement) reconcileAllTypePodAndStatus(gs *gsv1.OpenGaussCluster,gsStatus *gsv1.OpenGaussClusterStatus) error {
+func (r *ClusterManagement) reconcileAllTypePodAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
 	architecture := gs.Spec.Architecture
 
@@ -129,10 +129,10 @@ func (r *ClusterManagement) reconcileAllTypePodAndStatus(gs *gsv1.OpenGaussClust
 		return err
 	}
 
-/*	// update status
-	if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-		return err
-	}*/
+	/*	// update status
+		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+			return err
+		}*/
 
 	return nil
 }
@@ -558,20 +558,20 @@ func NewVersionedDbPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 	dbPod := getDbPodFromTemplate(gs, ordinal)
 
 	setDbVolume(gs, dbPod, ordinal)
-	
+
 	setDbReadnessAndLivenes(dbPod)
 
 	return dbPod
 }
 
 func setDbReadnessAndLivenes(dbpod *v1.Pod) {
-	 for i,container := range dbpod.Spec.Containers{
-	 	if  container.Name == util.ContainerNameGaussDb {
-	 		dbpod.Spec.Containers[i].ReadinessProbe = setReadness()
-	 		dbpod.Spec.Containers[i].LivenessProbe = setLiveness()
+	for i, container := range dbpod.Spec.Containers {
+		if container.Name == util.ContainerNameGaussDb {
+			dbpod.Spec.Containers[i].ReadinessProbe = setReadness()
+			dbpod.Spec.Containers[i].LivenessProbe = setLiveness()
 		}
-	 }
-	
+	}
+
 }
 
 func setLiveness() *v1.Probe {
@@ -579,7 +579,7 @@ func setLiveness() *v1.Probe {
 		ProbeHandler: v1.ProbeHandler{
 			Exec: &v1.ExecAction{
 				Command: []string{
-					"sh","/readnesscheck.sh",
+					"sh", "/readnesscheck.sh",
 				},
 			},
 		},
@@ -596,7 +596,7 @@ func setReadness() *v1.Probe {
 		ProbeHandler: v1.ProbeHandler{
 			Exec: &v1.ExecAction{
 				Command: []string{
-					"sh","/livenesscheck.sh",
+					"sh", "/livenesscheck.sh",
 				},
 			},
 		},
@@ -606,7 +606,7 @@ func setReadness() *v1.Probe {
 		TimeoutSeconds:      3,
 		SuccessThreshold:    1,
 	}
-	
+
 }
 
 func getExporterPodFromTemplate(gs *gsv1.OpenGaussCluster) *v1.Pod {
@@ -1317,11 +1317,11 @@ func MakePodCondition(pod *v1.Pod) *gsv1.OpenGaussPodCondition {
 
 func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
-/*	if gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum {
-		gsStatus.State = "Running"
-	} else {
-		gsStatus.State = "Error"
-	}*/
+	/*	if gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum {
+			gsStatus.State = "Running"
+		} else {
+			gsStatus.State = "Error"
+		}*/
 	gsStatus.Replicas = gs.Spec.DataNodeNum
 
 	fixedPodIp(gs, gsStatus)

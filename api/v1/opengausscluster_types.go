@@ -56,20 +56,33 @@ type OpenGaussClusterSpec struct {
 	IsInit bool `json:"isInit,omitempty"`
 	// 集群操作类型
 	OperatorType string `json:"operatorType,omitempty"`
+	// 节点迁移
+	InstanceMigration InstanceMigrationTemplate `json:"instanceMigration,omitempty"`
 }
+
+type InstanceMigrationTemplate struct {
+	// 迁移节点
+	Instance string `json:"instance,omitempty"`
+	// 目标主机
+	TargetNode string `json:"targetNode,omitempty"`
+	// create running succeed failed
+	Status  string `json:"status,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
 type ClusterOperatorType string
 
-const(
-	ClusterPhaseNone OpenGaussClusterState = ""
-	ClusterPhaseCreating  = "Creating"
-	ClusterPhaseRunning = "Running"
-	ClusterPhaseReconciling = "Reconciling"
-	ClusterPhaseUpdating = "Updating"
+const (
+	ClusterPhaseNone        OpenGaussClusterState = ""
+	ClusterPhaseCreating                          = "Creating"
+	ClusterPhaseRunning                           = "Running"
+	ClusterPhaseReconciling                       = "Reconciling"
+	ClusterPhaseUpdating                          = "Updating"
 
-	ClusterSwitch  ClusterOperatorType = "Switch"
-	ClusterResourceChange = "ResourceChange"
-	ClusterInstanceChage = "InstanceChange"
-	ClusterDrainPod = "DrainPod"
+	ClusterSwitch         ClusterOperatorType = "Switch"
+	ClusterResourceChange                     = "ResourceChange"
+	ClusterInstanceChage                      = "InstanceChange"
+	ClusterDrainPod                           = "DrainPod"
 )
 
 type StandbyReconstructTemplate struct {

@@ -14,201 +14,221 @@ spec:
     singular: opengausscluster
   scope: Namespaced
   versions:
-  - name: v1
-    schema:
-      openAPIV3Schema:
-        description: OpenGaussCluster is the Schema for the opengaussclusters API
-        properties:
-          apiVersion:
-            description: 'APIVersion defines the versioned schema of this representation
+    - name: v1
+      schema:
+        openAPIV3Schema:
+          description: OpenGaussCluster is the Schema for the opengaussclusters API
+          properties:
+            apiVersion:
+              description: 'APIVersion defines the versioned schema of this representation
               of an object. Servers should convert recognized schemas to the latest
               internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources'
-            type: string
-          kind:
-            description: 'Kind is a string value representing the REST resource this
+              type: string
+            kind:
+              description: 'Kind is a string value representing the REST resource this
               object represents. Servers may infer this from the endpoint the client
               submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds'
-            type: string
-          metadata:
-            type: object
-          spec:
-            description: OpenGaussClusterSpec defines the desired state of OpenGaussCluster
-            properties:
-              architecture:
-                description: '部署架构: split/merge'
-                type: string
-              backRecovery:
-                description: 备份恢复
-                properties:
-                  backups:
-                    items:
+              type: string
+            metadata:
+              type: object
+            spec:
+              description: OpenGaussClusterSpec defines the desired state of OpenGaussCluster
+              properties:
+                architecture:
+                  description: '部署架构: split/merge'
+                  type: string
+                backRecovery:
+                  description: 备份恢复
+                  properties:
+                    backups:
+                      items:
+                        type: string
+                      type: array
+                    cronBackupTime:
                       type: string
-                    type: array
-                  cronBackupTime:
-                    type: string
-                  recoveries:
-                    items:
+                    recoveries:
+                      items:
+                        properties:
+                          backFileName:
+                            type: string
+                          podName:
+                            type: string
+                        type: object
+                      type: array
+                    transfer:
                       properties:
-                        backFileName:
+                        address:
+                          description: 备份文件远端地址
                           type: string
-                        podName:
+                        mode:
+                          description: 备份文件传输方式，目前只支持scp/s3
                           type: string
                       type: object
-                    type: array
-                  transfer:
+                  type: object
+                dataNodeNum:
+                  description: 数据节点数量
+                  format: int32
+                  type: integer
+                dbResources:
+                  description: gaussDB 资源规格
+                  properties:
+                    limits:
+                      additionalProperties:
+                        anyOf:
+                          - type: integer
+                          - type: string
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                      type: object
+                    requests:
+                      additionalProperties:
+                        anyOf:
+                          - type: integer
+                          - type: string
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                      type: object
+                  type: object
+                dbStorage:
+                  description: gaussDB 存储模板
+                  properties:
+                    diskCapacity:
+                      anyOf:
+                        - type: integer
+                        - type: string
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
+                    storageClassName:
+                      type: string
+                    storageType:
+                      description: 'storageType: localstorage/sharestorage/mix'
+                      type: string
+                  type: object
+                images:
+                  description: 镜像
+                  properties:
+                    gaussBackupRecovery:
+                      type: string
+                    gaussDB:
+                      type: string
+                    gaussExporter:
+                      type: string
+                  type: object
+                instanceMigration:
+                  description: 节点迁移
+                  properties:
+                    instance:
+                      description: 迁移节点
+                      type: string
+                    message:
+                      type: string
+                    status:
+                      description: create running succeed failed
+                      type: string
+                    targetNode:
+                      description: 目标主机
+                      type: string
+                  type: object
+                isInit:
+                  description: 初始化(gauss账号密码、权限设置)
+                  type: boolean
+                maintenance:
+                  description: true：人工维护，false：operator维护
+                  type: boolean
+                networkType:
+                  description: '网络类型: overlay/underlay'
+                  type: string
+                operatorType:
+                  description: 集群操作类型
+                  type: string
+                ports:
+                  description: '#暴露端口,overlay模式下指的是起始端口'
+                  format: int32
+                  type: integer
+                standbyReconstruct:
+                  description: 备机重建
+                  properties:
+                    executeInstance:
+                      type: string
+                    message:
+                      type: string
+                    problemInstance:
+                      type: string
+                    status:
+                      description: create running succeed failed
+                      type: string
+                  type: object
+                switchover:
+                  description: switchover message
+                  properties:
+                    sourceMasterPod:
+                      type: string
+                    status:
+                      type: string
+                    targetMasterPod:
+                      type: string
+                  type: object
+              type: object
+            status:
+              description: OpenGaussClusterStatus defines the observed state of OpenGaussCluster
+              properties:
+                cmsConditions:
+                  items:
                     properties:
-                      address:
-                        description: 备份文件远端地址
+                      ip:
                         type: string
-                      mode:
-                        description: 备份文件传输方式，目前只支持scp/s3
+                      message:
+                        type: string
+                      name:
+                        type: string
+                      nodeIp:
+                        type: string
+                      nodeName:
+                        type: string
+                      phase:
+                        description: PodPhase is a label for the condition of a pod
+                          at the current time.
                         type: string
                     type: object
-                type: object
-              dataNodeNum:
-                description: 数据节点数量
-                format: int32
-                type: integer
-              dbResources:
-                description: gaussDB 资源规格
-                properties:
-                  limits:
-                    additionalProperties:
-                      anyOf:
-                      - type: integer
-                      - type: string
-                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                      x-kubernetes-int-or-string: true
+                  type: array
+                conditions:
+                  items:
+                    properties:
+                      ip:
+                        type: string
+                      message:
+                        type: string
+                      name:
+                        type: string
+                      nodeIp:
+                        type: string
+                      nodeName:
+                        type: string
+                      phase:
+                        description: PodPhase is a label for the condition of a pod
+                          at the current time.
+                        type: string
                     type: object
-                  requests:
-                    additionalProperties:
-                      anyOf:
-                      - type: integer
-                      - type: string
-                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                      x-kubernetes-int-or-string: true
-                    type: object
-                type: object
-              dbStorage:
-                description: gaussDB 存储模板
-                properties:
-                  diskCapacity:
-                    anyOf:
-                    - type: integer
-                    - type: string
-                    pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                    x-kubernetes-int-or-string: true
-                  storageClassName:
-                    type: string
-                  storageType:
-                    description: 'storageType: localstorage/sharestorage/mix'
-                    type: string
-                type: object
-              images:
-                description: 镜像
-                properties:
-                  gaussBackupRecovery:
-                    type: string
-                  gaussDB:
-                    type: string
-                  gaussExporter:
-                    type: string
-                type: object
-              isInit:
-                description: 初始化(gauss账号密码、权限设置)
-                type: boolean
-              maintenance:
-                description: true：人工维护，false：operator维护
-                type: boolean
-              networkType:
-                description: '网络类型: overlay/underlay'
-                type: string
-              ports:
-                description: '#暴露端口,overlay模式下指的是起始端口'
-                format: int32
-                type: integer
-              standbyReconstruct:
-                description: 备机重建
-                properties:
-                  executeInstance:
-                    type: string
-                  problemInstance:
-                    type: string
-                  status:
-                    description: create running succeed failed
-                    type: string
-                type: object
-              switchover:
-                description: switchover message
-                properties:
-                  sourceMasterPod:
-                    type: string
-                  status:
-                    type: string
-                  targetMasterPod:
-                    type: string
-                type: object
-            type: object
-          status:
-            description: OpenGaussClusterStatus defines the observed state of OpenGaussCluster
-            properties:
-              cmsConditions:
-                items:
-                  properties:
-                    ip:
-                      type: string
-                    message:
-                      type: string
-                    name:
-                      type: string
-                    nodeIp:
-                      type: string
-                    nodeName:
-                      type: string
-                    phase:
-                      description: PodPhase is a label for the condition of a pod
-                        at the current time.
-                      type: string
-                  type: object
-                type: array
-              conditions:
-                items:
-                  properties:
-                    ip:
-                      type: string
-                    message:
-                      type: string
-                    name:
-                      type: string
-                    nodeIp:
-                      type: string
-                    nodeName:
-                      type: string
-                    phase:
-                      description: PodPhase is a label for the condition of a pod
-                        at the current time.
-                      type: string
-                  type: object
-                type: array
-              currentCmsReplicas:
-                format: int32
-                type: integer
-              currentReplicas:
-                format: int32
-                type: integer
-              message:
-                type: string
-              replicas:
-                format: int32
-                type: integer
-              state:
-                description: 'INSERT ADDITIONAL STATUS FIELD - define observed state
+                  type: array
+                currentCmsReplicas:
+                  format: int32
+                  type: integer
+                currentReplicas:
+                  format: int32
+                  type: integer
+                message:
+                  type: string
+                replicas:
+                  format: int32
+                  type: integer
+                state:
+                  description: 'INSERT ADDITIONAL STATUS FIELD - define observed state
                   of cluster Important: Run "make" to regenerate code after modifying
                   this file'
-                type: string
-            type: object
-        type: object
-    served: true
-    storage: true
-    subresources:
-      status: {}
+                  type: string
+              type: object
+          type: object
+      served: true
+      storage: true
+      subresources:
+        status: {}
