@@ -318,6 +318,31 @@ func (k *K8sClient) GetPrimaryPodName(namespace string, targetName string) (stri
 	return sourceName, err
 }
 
+// 获取集群状态
+// Normal：表示数据库实例可用，且数据有冗余备份。所有进程都在运行，主备关系正常。
+// Degraded：表示数据库实例可用，但数据没有冗余备份。
+// Unavailable：表示数据库实例不可用。
+func (k *K8sClient) GetClusterState(namespace, targetPodName string) (string, error) {
+	clusterState, err := k.ExecCommand(namespace, util.GetClusterStateCommand, targetPodName)
+	return clusterState, err
+}
+
+// 获取节点状态
+func (k *K8sClient) GetPodsState(namespace, targetPodName string) (map[string]string, error) {
+	podsStateStr, err := k.ExecCommand(namespace, util.GetPodsStateCommand, targetPodName)
+	podsState := make(map[string]string)
+	if err == nil {
+		var str1 []string
+		var str2 []string
+		str1 = strings.Split(podsStateStr, "\n")
+		for i := range str1 {
+			str2 = strings.Fields(str1[i])
+			podsState[str2[0]] = str2[1]
+		}
+	}
+	return podsState, err
+}
+
 func (k *K8sClient) ExecCommand(namespace string, command []string, targetName string) (string, error) {
 	stdout, stderr, err := k.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, namespace, nil)
 	if err != nil || (stderr != "") || strings.Contains(stdout, "[ERR]") {
@@ -325,6 +350,7 @@ func (k *K8sClient) ExecCommand(namespace string, command []string, targetName s
 		klog.Errorf(err.Error())
 		return "", err
 	}
+	stdout = strings.TrimRight(stdout, "\n")
 	return stdout, err
 }
 

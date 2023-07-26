@@ -112,17 +112,25 @@ const (
 
 // switchover
 const (
+	NeedSwitch = "needSwitch"
+	Switching  = "switching"
+	Complete   = "complete"
+)
+
+// command
+const (
 	SwitchoverCommandStr1    = "/bin/sh"
 	SwitchoverCommandStr2    = "-c"
 	CommandSwitchover        = "su - omm -c 'gs_ctl switchover -D /opengauss/cluster/datanode/dn1'"
 	CommandGetPrimaryPodName = "su - omm -c \"cm_ctl query -Cv|grep '|' |tr '|' '\\n' |grep 'Primary'\"|awk '{print $2}'"
-	NeedSwitch               = "needSwitch"
-	Switching                = "switching"
-	Complete                 = "complete"
+	CommandGetClusterState   = "su - omm -c \"cm_ctl query -Cv|grep 'cluster_state'\"|awk '{print $3}'"
+	CommandGetPodsState      = "su - omm -c \"cm_ctl query -Cv|sed -n '20p'|tr '|' '\\n'\"|awk '{print $2,$6}'"
 )
 
 var SwitchoverCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandSwitchover}
 var GetPrimaryPodNameCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandGetPrimaryPodName}
+var GetClusterStateCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandGetClusterState}
+var GetPodsStateCommand = []string{SwitchoverCommandStr1, SwitchoverCommandStr2, CommandGetPodsState}
 
 // standby reconstruct
 const (
