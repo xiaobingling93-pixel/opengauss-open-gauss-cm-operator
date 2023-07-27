@@ -20,8 +20,6 @@ import (
 	"flag"
 	customClient "openGauss-operator/internal/client"
 	"os"
-	"strconv"
-	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
@@ -36,7 +34,6 @@ import (
 
 	gsv1 "openGauss-operator/api/v1"
 	"openGauss-operator/internal/controller"
-	crtl "sigs.k8s.io/controller-runtime/pkg/controller"
 	//+kubebuilder:scaffold:imports
 )
 
@@ -56,15 +53,11 @@ func main() {
 	var metricsAddr string
 	var enableLeaderElection bool
 	var probeAddr string
-	var concurrentReconcile string
-	var resyncTime time.Duration
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "The address the metric endpoint binds to.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
-	flag.StringVar(&concurrentReconcile,"max-concurrent-reconcile","1","The max concurrent reconcile count .")
-	flag.DurationVar(&resyncTime,"resyncTime",30*time.Second,"Resync is the base frequency the informers are resynced. ")
 	opts := zap.Options{
 		Development: true,
 	}
@@ -96,14 +89,11 @@ func main() {
 		setupLog.Error(err, "unable to start manager")
 		os.Exit(1)
 	}
-	concurrent,_ := strconv.Atoi(concurrentReconcile)
-	crtlOptions :=crtl.Options{
-		MaxConcurrentReconciles: concurrent,
-	}
+
 	if err = (&controller.OpenGaussClusterReconciler{
 		K8sClient: customClient.NewK8sClient(mgr.GetClient(), mgr.GetConfig()),
 		Scheme:    mgr.GetScheme(),
-	}).SetupWithManager(mgr,crtlOptions); err != nil {
+	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "OpenGaussCluster")
 		os.Exit(1)
 	}

@@ -31,7 +31,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/source"
-	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"time"
 )
 
@@ -154,7 +153,7 @@ func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussC
 }
 
 // SetupWithManager sets up the controller with the Manager.
-func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager,options controller.Options ) error {
+func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	r.clusterManagement = service.NewClusterManagement(r.K8sClient)
 	r.backupRecovery = service.NewBackupRecovery(r.K8sClient)
 	r.switchover = service.NewSwitchover(r.K8sClient)
@@ -162,7 +161,6 @@ func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager,options c
 	r.standbyReconstruct = service.NewStandbyReconstruct(r.K8sClient)
 	r.instanceMigration = service.NewInstanceMigration(r.K8sClient)
 	return ctrl.NewControllerManagedBy(mgr).
-		WithOptions(options).
 		For(&gsv1.OpenGaussCluster{}).
 		Owns(&v1.Pod{}).
 		Owns(&v1.Service{}).
