@@ -90,3 +90,17 @@ func ReplaceData(commands []string, arg1 string) []string {
 func ReturnError(title string, err error) error {
 	return errors.New(title + err.Error())
 }
+
+func CheckPodNameFormat(gsName, podName string, dnNum int) (int, error) {
+
+	ordinal, err := GetPodOrdinal(podName)
+	if err != nil {
+		return _, err
+	}
+
+	if !strings.Contains(podName, gsName+"-") || len(podName) != len(gsName)+2 || ordinal < 0 || ordinal >= dnNum {
+		return _, errors.New("podName illegal format")
+	}
+
+	return ordinal, nil
+}

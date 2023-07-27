@@ -63,8 +63,6 @@ type OpenGaussClusterSpec struct {
 type InstanceMigrationTemplate struct {
 	// 迁移节点
 	Instance string `json:"instance,omitempty"`
-	// 目标主机
-	TargetNode string `json:"targetNode,omitempty"`
 	// create running succeed failed
 	Status  string `json:"status,omitempty"`
 	Message string `json:"message,omitempty"`

@@ -312,6 +312,48 @@ func (k *K8sClient) DeletePod(podName, namespace string) error {
 	return nil
 }
 
+func (k *K8sClient) DeletePvc(pvcName, namespace string) error {
+
+	pvc := &v1.PersistentVolumeClaim{
+		ObjectMeta: metaV1.ObjectMeta{
+			Namespace: namespace,
+			Name:      pvcName,
+		},
+	}
+
+	opts := client.DeleteOptions{}
+
+	if err := k.client.Delete(context.TODO(), pvc, &opts); err != nil {
+		if errors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	klog.Info("Delete pvcName %s in namespace %s", pvcName, namespace)
+	return nil
+}
+
+func (k *K8sClient) DeletePv(pvName, namespace string) error {
+
+	pv := &v1.PersistentVolume{
+		ObjectMeta: metaV1.ObjectMeta{
+			Namespace: namespace,
+			Name:      pvName,
+		},
+	}
+
+	opts := client.DeleteOptions{}
+
+	if err := k.client.Delete(context.TODO(), pv, &opts); err != nil {
+		if errors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	klog.Info("Delete pvName %s in namespace %s", pvName, namespace)
+	return nil
+}
+
 func (k *K8sClient) GetPrimaryPodName(namespace string, targetName string) (string, error) {
 	sourceName, err := k.ExecCommand(namespace, util.GetPrimaryPodNameCommand, targetName)
 	sourceName = strings.TrimRight(sourceName, "\n")

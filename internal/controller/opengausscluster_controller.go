@@ -44,6 +44,7 @@ type OpenGaussClusterReconciler struct {
 	switchover         service.SwitchoverInterface
 	resourceAdjust     service.ResourceAdjustInterface
 	standbyReconstruct service.StandbyReconstructInterface
+	instanceMigration  service.InstanceMigrationInterface
 }
 
 //+kubebuilder:rbac:groups=gaussdb.gaussdb.middleware.cmos.cn,resources=opengaussclusters,verbs=get;list;watch;create;update;patch;delete
@@ -236,6 +237,11 @@ func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussC
 		return err
 	}
 
+	// 节点驱逐
+	if err := r.instanceMigration.ReconcileInstanceMigration(gs); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -246,6 +252,7 @@ func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	r.switchover = service.NewSwitchover(r.K8sClient)
 	r.resourceAdjust = service.NewResourceAdjust(r.K8sClient, r.switchover)
 	r.standbyReconstruct = service.NewStandbyReconstruct(r.K8sClient)
+	r.instanceMigration = service.NewInstanceMigration(r.K8sClient)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&gsv1.OpenGaussCluster{}).
 		Owns(&v1.Pod{}).

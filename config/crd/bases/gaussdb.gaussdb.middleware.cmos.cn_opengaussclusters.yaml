@@ -12,6 +12,8 @@ spec:
     listKind: OpenGaussClusterList
     plural: opengaussclusters
     singular: opengausscluster
+    shortNames:
+      - ogc
   scope: Namespaced
   versions:
     - name: v1
@@ -124,9 +126,6 @@ spec:
                       type: string
                     status:
                       description: create running succeed failed
-                      type: string
-                    targetNode:
-                      description: 目标主机
                       type: string
                   type: object
                 isInit:
