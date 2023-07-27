@@ -13,7 +13,7 @@ spec:
     plural: opengaussclusters
     singular: opengausscluster
     shortNames:
-      - ogc
+    - ogc
   scope: Namespaced
   versions:
     - name: v1
@@ -174,8 +174,10 @@ spec:
                 cmsConditions:
                   items:
                     properties:
-                      ip:
-                        type: string
+                      ips:
+                        items:
+                          type: string
+                        type: array
                       message:
                         type: string
                       name:
@@ -193,8 +195,10 @@ spec:
                 conditions:
                   items:
                     properties:
-                      ip:
-                        type: string
+                      ips:
+                        items:
+                          type: string
+                        type: array
                       message:
                         type: string
                       name:

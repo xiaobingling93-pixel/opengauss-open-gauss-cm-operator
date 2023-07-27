@@ -1105,8 +1105,15 @@ func getExporterPodsAnnotationSet(gs *gsv1.OpenGaussCluster) labels.Set {
 
 func setDbAndCmsPodAnnotation(gs *gsv1.OpenGaussCluster, podType string, ordinal int) labels.Set {
 	annotations := getBasePodAnnotationSet(gs)
-	if fixedIp := findFixedPodIp(gs, podType, ordinal); fixedIp != "" {
-		annotations[util.CalicoFixedIpKey] = "[\"" + fixedIp + "\"]"
+	if fixedIps := findFixedPodIp(gs, podType, ordinal); fixedIps != nil {
+		fixedIp := ""
+		ipCount := len(fixedIps)
+		if ipCount == 1 {
+			fixedIp = "[\"" + fixedIps[0] + "\"]"
+		} else if ipCount == 2 {
+			fixedIp = "[\"" + fixedIps[0] + "\",\"" + fixedIps[1] + "\"]"
+		}
+		annotations[util.CalicoFixedIpKey] = fixedIp
 	}
 	return annotations
 }
@@ -1395,10 +1402,10 @@ func setVolumeNodeAffinity(nodeName string) *v1.VolumeNodeAffinity {
 	}
 }
 
-func findFixedPodIp(gs *gsv1.OpenGaussCluster, podType string, ordinal int) string {
+func findFixedPodIp(gs *gsv1.OpenGaussCluster, podType string, ordinal int) []string {
 
 	if util.NetworkTypeNodePort != gs.Spec.NetworkType {
-		return ""
+		return nil
 	}
 
 	var conditions []gsv1.OpenGaussPodCondition
@@ -1413,10 +1420,10 @@ func findFixedPodIp(gs *gsv1.OpenGaussCluster, podType string, ordinal int) stri
 
 	for i := 0; i < len(conditions); i++ {
 		if i == ordinal {
-			return conditions[i].Ip
+			return conditions[i].Ips
 		}
 	}
-	return ""
+	return nil
 }
 
 func fixedPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) {
@@ -1439,21 +1446,27 @@ func fixedPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus
 		if ordinal != i {
 			continue
 		}
-		if newConditions[i].Ip == "" {
-			newConditions[i].Ip = oldConditions[i].Ip
+		if newConditions[i].Ips == nil {
+			newConditions[i].Ips = oldConditions[i].Ips
 		}
-		if newConditions[i].Ip != oldConditions[i].Ip {
+		//todo: 需要更精准判断ip是否相同
+		if len(newConditions[i].Ips) != len(oldConditions[i].Ips) {
 			gsStatus.State = "Error"
 			gsStatus.Message = fmt.Sprintf("%s pod Ip conflict, old pod Ip is %s, "+
-				"new pod is %s", newConditions[i].Name, oldConditions[i].Ip, newConditions[i].Ip)
+				"new pod is %s", newConditions[i].Name, oldConditions[i].Ips, newConditions[i].Ips)
 		}
 	}
 }
 
 func MakePodCondition(pod *v1.Pod) *gsv1.OpenGaussPodCondition {
+	podIPArr := pod.Status.PodIPs
+	ips := make([]string, len(podIPArr))
+	for i, ip := range podIPArr {
+		ips[i] = ip.IP
+	}
 	return &gsv1.OpenGaussPodCondition{
 		Name:     pod.Name,
-		Ip:       pod.Status.PodIP,
+		Ips:      ips,
 		NodeName: pod.Spec.NodeName,
 		NodeIp:   pod.Status.HostIP,
 		Phase:    pod.Status.Phase,

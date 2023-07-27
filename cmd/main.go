@@ -18,8 +18,10 @@ package main
 
 import (
 	"flag"
+	"k8s.io/apimachinery/pkg/labels"
 	customClient "openGauss-operator/internal/client"
 	"os"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"strconv"
 	"time"
 
@@ -63,8 +65,8 @@ func main() {
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
-	flag.StringVar(&concurrentReconcile,"max-concurrent-reconcile","1","The max concurrent reconcile count .")
-	flag.DurationVar(&resyncTime,"resyncTime",30*time.Second,"Resync is the base frequency the informers are resynced. ")
+	flag.StringVar(&concurrentReconcile, "max-concurrent-reconcile", "1", "The max concurrent reconcile count .")
+	flag.DurationVar(&resyncTime, "resyncTime", 30*time.Second, "Resync is the base frequency the informers are resynced. ")
 	opts := zap.Options{
 		Development: true,
 	}
@@ -73,6 +75,9 @@ func main() {
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
+	set := labels.Set{}
+	set["ogc-operator-name"] = "zhengxin-test"
+
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme:                 scheme,
 		MetricsBindAddress:     metricsAddr,
@@ -80,6 +85,17 @@ func main() {
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
 		LeaderElectionID:       "8a6f4dfa.gaussdb.middleware.cmos.cn",
+		NewCache: cache.BuilderWithOptions(cache.Options{
+			Scheme: scheme,
+			SelectorsByObject: cache.SelectorsByObject{
+				&gsv1.OpenGaussCluster{}: {
+					Label: labels.SelectorFromSet(set),
+				},
+				&gsv1.OpenGaussBackupRecovery{}: {
+					Label: labels.SelectorFromSet(set),
+				},
+			},
+		}),
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
 		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
@@ -96,14 +112,14 @@ func main() {
 		setupLog.Error(err, "unable to start manager")
 		os.Exit(1)
 	}
-	concurrent,_ := strconv.Atoi(concurrentReconcile)
-	crtlOptions :=crtl.Options{
+	concurrent, _ := strconv.Atoi(concurrentReconcile)
+	crtlOptions := crtl.Options{
 		MaxConcurrentReconciles: concurrent,
 	}
 	if err = (&controller.OpenGaussClusterReconciler{
 		K8sClient: customClient.NewK8sClient(mgr.GetClient(), mgr.GetConfig()),
 		Scheme:    mgr.GetScheme(),
-	}).SetupWithManager(mgr,crtlOptions); err != nil {
+	}).SetupWithManager(mgr, crtlOptions); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "OpenGaussCluster")
 		os.Exit(1)
 	}

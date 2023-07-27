@@ -70,7 +70,6 @@ type InstanceMigrationTemplate struct {
 
 type ClusterOperatorType string
 
-
 type StandbyReconstructTemplate struct {
 	ExecuteInstance string `json:"executeInstance,omitempty"`
 	ProblemInstance string `json:"problemInstance,omitempty"`
@@ -139,7 +138,7 @@ type OpenGaussClusterStatus struct {
 
 type OpenGaussPodCondition struct {
 	Name     string      `json:"name,omitempty"`
-	Ip       string      `json:"ip,omitempty"`
+	Ips      []string    `json:"ips,omitempty"`
 	NodeName string      `json:"nodeName,omitempty"`
 	NodeIp   string      `json:"nodeIp,omitempty"`
 	Phase    v1.PodPhase `json:"phase,omitempty"`
