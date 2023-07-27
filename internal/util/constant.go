@@ -155,3 +155,19 @@ const (
 	ImStageFailed            = "failed"
 	ImAnnotationStartTimeKey = "StandbyReconstructStartTime"
 )
+
+const (
+	ClusterPhaseNone        = ""
+	ClusterPhaseCreating    = "Creating"
+	ClusterPhaseRunning     = "Running"
+	ClusterPhaseReconciling = "Reconciling"
+	ClusterPhaseUpdating    = "Updating"
+
+	ClusterSwitch         = "switch"
+	ClusterResourceChange = "resourceChange"
+	ClusterInstanceChage  = "instanceChange"
+	ClusterDrainPod       = "drainPod"
+)
+const (
+	OpenGaussRunningState = "Normal"
+)

@@ -23,10 +23,119 @@ type ClusterManagementInterface interface {
 	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 	InitMsg(gs *gsv1.OpenGaussCluster) error
 	UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
+	MaintainClusterStatus(cluster *gsv1.OpenGaussCluster) error
 }
 
 type ClusterManagement struct {
 	K8sClient customClient.K8sClient
+}
+
+func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) error {
+
+	gsStatus := &gsv1.OpenGaussClusterStatus{}
+	//集群基础资源检查，不存在则创建
+	if err := r.ReconcileOpenGaussClusterAndStatus(gs, gsStatus); err != nil {
+		return err
+	}
+	isOperator := gs.Spec.OperatorType != ""
+	operatorType := gsv1.ClusterOperatorType(gs.Spec.OperatorType)
+	//设置集群状态
+	if gs.Status.State == util.ClusterPhaseNone {
+		gsStatus.State = util.ClusterPhaseCreating
+		//gs.Status = *gsStatus
+		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+			return err
+		}
+		return nil
+	} else if isOperator && (gs.Status.State == util.ClusterPhaseRunning || gs.Status.State == util.ClusterPhaseReconciling) {
+		gsStatus.State = util.ClusterPhaseUpdating
+		switch operatorType {
+		case util.ClusterSwitch:
+			//todo 业务逻辑
+
+			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+				return err
+			}
+			return nil
+		case util.ClusterResourceChange:
+			//todo
+
+			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+				return err
+			}
+			return nil
+		case util.ClusterInstanceChage:
+			//todo
+
+			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+				return err
+			}
+			return nil
+		case util.ClusterDrainPod:
+			//todo
+
+			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+				return err
+			}
+			return nil
+		default:
+			//todo
+
+			return nil
+		}
+	} else if gs.Status.State != util.ClusterPhaseNone {
+		//todo
+		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
+		//checkOpenGaussClusterStatus
+		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
+		gsClusterState,err := r.K8sClient.GetClusterState(gs.Namespace,fmt.Sprint("%s-0",gs.Name))
+		if err != nil{
+			return err
+		}
+		if ok && gsClusterState == util.OpenGaussRunningState{
+			if isOperator && gs.Status.State == util.ClusterPhaseUpdating {
+				//更新CRD,去掉gs 标签，update gs
+				gsmodify := gs.DeepCopy()
+				switch operatorType {
+				case util.ClusterSwitch:
+					//todo 判断更新完成
+
+					gsmodify.Spec.OperatorType = ""
+					gsmodify.Spec.Switchover.Status = "Complete"
+					if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
+						return err
+					}
+					return nil
+				case util.ClusterResourceChange:
+					//todo 判断更新完成
+
+					return nil
+				case util.ClusterInstanceChage:
+					//todo 判断更新完成
+
+					return nil
+				case util.ClusterDrainPod:
+					//todo 判断更新完成
+					return nil
+				default:
+					//todo
+					return nil
+				}
+			}
+			gsStatus.State = util.ClusterPhaseRunning
+		} else {
+			gsStatus.State = gs.Status.State
+			if gs.Status.State == util.ClusterPhaseRunning {
+				gsStatus.State = util.ClusterPhaseReconciling
+				//10s 增加1次 reconcile
+			}
+		}
+		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+			return err
+		}
+		return nil
+	}
+	return nil
 }
 
 func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
@@ -574,7 +683,7 @@ func setDbReadnessAndLivenes(dbpod *v1.Pod) {
 
 }
 
-func setLiveness() *v1.Probe {
+func setReadness() *v1.Probe {
 	return &v1.Probe{
 		ProbeHandler: v1.ProbeHandler{
 			Exec: &v1.ExecAction{
@@ -583,15 +692,14 @@ func setLiveness() *v1.Probe {
 				},
 			},
 		},
-		PeriodSeconds:       3,
-		InitialDelaySeconds: 5,
+		PeriodSeconds:       5,
 		FailureThreshold:    3,
 		TimeoutSeconds:      3,
 		SuccessThreshold:    1,
 	}
 }
 
-func setReadness() *v1.Probe {
+func setLiveness() *v1.Probe {
 	return &v1.Probe{
 		ProbeHandler: v1.ProbeHandler{
 			Exec: &v1.ExecAction{
@@ -600,7 +708,7 @@ func setReadness() *v1.Probe {
 				},
 			},
 		},
-		PeriodSeconds:       10,
+		PeriodSeconds:       5,
 		InitialDelaySeconds: 300,
 		FailureThreshold:    3,
 		TimeoutSeconds:      3,

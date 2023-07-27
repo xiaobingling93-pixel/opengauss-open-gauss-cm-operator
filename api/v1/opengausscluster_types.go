@@ -70,18 +70,6 @@ type InstanceMigrationTemplate struct {
 
 type ClusterOperatorType string
 
-const (
-	ClusterPhaseNone        OpenGaussClusterState = ""
-	ClusterPhaseCreating                          = "Creating"
-	ClusterPhaseRunning                           = "Running"
-	ClusterPhaseReconciling                       = "Reconciling"
-	ClusterPhaseUpdating                          = "Updating"
-
-	ClusterSwitch         ClusterOperatorType = "Switch"
-	ClusterResourceChange                     = "ResourceChange"
-	ClusterInstanceChage                      = "InstanceChange"
-	ClusterDrainPod                           = "DrainPod"
-)
 
 type StandbyReconstructTemplate struct {
 	ExecuteInstance string `json:"executeInstance,omitempty"`
