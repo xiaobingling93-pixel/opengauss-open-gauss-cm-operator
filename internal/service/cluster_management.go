@@ -28,6 +28,9 @@ type ClusterManagementInterface interface {
 
 type ClusterManagement struct {
 	K8sClient customClient.K8sClient
+
+	switchover     SwitchoverInterface
+	resourceAdjust ResourceAdjustInterface
 }
 
 func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) error {
@@ -52,14 +55,34 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		switch operatorType {
 		case util.ClusterSwitch:
 			//todo 业务逻辑
-
+			gsmodify := gs.DeepCopy()
+			//todo 业务逻辑
+			gsmodify.Spec.OperatorType = util.ClusterSwitch
+			gsmodify.Spec.Switchover.Status = util.Switching
+			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
+				return err
+			}
+			if err := r.switchover.Switchover(gs, ""); err != nil {
+				gsmodify.Spec.OperatorType = ""
+				gsmodify.Spec.Switchover.Status = util.Switching
+				if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
+					return err
+				}
+			}
+			gsmodify.Spec.OperatorType = ""
+			gsmodify.Spec.Switchover.Status = util.Complete
+			gsmodify.Spec.Switchover.SourceMasterPod = gsmodify.Spec.Switchover.TargetMasterPod
+			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
+				return err
+			}
+			gsStatus.State = util.ClusterPhaseRunning
 			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
 			return nil
 		case util.ClusterResourceChange:
 			//todo
-
+			gsStatus.State = util.ClusterPhaseRunning
 			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
@@ -88,27 +111,37 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
 		//checkOpenGaussClusterStatus
 		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
-		gsClusterState,err := r.K8sClient.GetClusterState(gs.Namespace,fmt.Sprint("%s-0",gs.Name))
-		if err != nil{
+		gsClusterState, err := r.K8sClient.GetClusterState(gs.Namespace, fmt.Sprint("%s-0", gs.Name))
+		if err != nil {
 			return err
 		}
-		if ok && gsClusterState == util.OpenGaussRunningState{
+		if ok && gsClusterState == util.OpenGaussRunningState {
 			if isOperator && gs.Status.State == util.ClusterPhaseUpdating {
 				//更新CRD,去掉gs 标签，update gs
 				gsmodify := gs.DeepCopy()
 				switch operatorType {
 				case util.ClusterSwitch:
 					//todo 判断更新完成
-
-					gsmodify.Spec.OperatorType = ""
-					gsmodify.Spec.Switchover.Status = "Complete"
-					if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
-						return err
-					}
 					return nil
 				case util.ClusterResourceChange:
 					//todo 判断更新完成
-
+					isChangeSuccess, err := r.resourceAdjust.ClusterResourceChange(gs)
+					if err == nil && !isChangeSuccess {
+						return nil
+					}
+					gsmodify.Spec.OperatorType = ""
+					if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
+						return err
+					}
+					if err != nil {
+						return err
+					}
+					if isChangeSuccess {
+						gsStatus.State = util.ClusterPhaseRunning
+						if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+							return err
+						}
+					}
 					return nil
 				case util.ClusterInstanceChage:
 					//todo 判断更新完成
@@ -138,8 +171,13 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 	return nil
 }
 
-func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
-	return &ClusterManagement{K8sClient: client}
+func NewClusterManagement(client customClient.K8sClient, switchover SwitchoverInterface, resourceAdjust ResourceAdjustInterface) ClusterManagementInterface {
+	switchover = NewSwitchover(client)
+	resourceAdjust = NewResourceAdjust(client, switchover)
+	return &ClusterManagement{
+		K8sClient:  client,
+		switchover: switchover,
+	}
 }
 
 func (r *ClusterManagement) InitMsg(gs *gsv1.OpenGaussCluster) error {
@@ -692,10 +730,10 @@ func setReadness() *v1.Probe {
 				},
 			},
 		},
-		PeriodSeconds:       5,
-		FailureThreshold:    3,
-		TimeoutSeconds:      3,
-		SuccessThreshold:    1,
+		PeriodSeconds:    5,
+		FailureThreshold: 3,
+		TimeoutSeconds:   3,
+		SuccessThreshold: 1,
 	}
 }
 

@@ -112,9 +112,8 @@ const (
 
 // switchover
 const (
-	NeedSwitch = "needSwitch"
-	Switching  = "switching"
-	Complete   = "complete"
+	Switching = "switching"
+	Complete  = "complete"
 )
 
 // command

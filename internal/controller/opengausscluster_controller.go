@@ -27,11 +27,11 @@ import (
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/service"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/source"
-	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"time"
 )
 
@@ -96,12 +96,9 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 	}
 
 	//管理集群操作和状态维护
-	if err := r.clusterManagement.MaintainClusterStatus(gs); err !=nil {
+	if err := r.clusterManagement.MaintainClusterStatus(gs); err != nil {
 		return err
 	}
-
-
-
 
 	/*	//todo: init后续需要完善，在确定集群状态后，再触发改操作
 		if err := r.clusterManagement.InitMsg(gs); err != nil {
@@ -131,14 +128,14 @@ func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussC
 	}
 
 	// 主从切换
-	if err := r.switchover.ReconcileSwitchover(gs, "", "", ""); err != nil {
-		return err
-	}
+	//if err := r.switchover.ReconcileSwitchover(gs, "", "", ""); err != nil {
+	//	return err
+	//}
 
 	// 资源扩容/缩容
-	if err := r.resourceAdjust.ReconcileResourceAdjust(gs); err != nil {
-		return err
-	}
+	//if err := r.resourceAdjust.ReconcileResourceAdjust(gs); err != nil {
+	//	return err
+	//}
 
 	// 备机重建
 	if err := r.standbyReconstruct.ReconcileStandbyReconstruct(gs); err != nil {
@@ -154,8 +151,8 @@ func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussC
 }
 
 // SetupWithManager sets up the controller with the Manager.
-func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager,options controller.Options ) error {
-	r.clusterManagement = service.NewClusterManagement(r.K8sClient)
+func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager, options controller.Options) error {
+	r.clusterManagement = service.NewClusterManagement(r.K8sClient, r.switchover, r.resourceAdjust)
 	r.backupRecovery = service.NewBackupRecovery(r.K8sClient)
 	r.switchover = service.NewSwitchover(r.K8sClient)
 	r.resourceAdjust = service.NewResourceAdjust(r.K8sClient, r.switchover)
