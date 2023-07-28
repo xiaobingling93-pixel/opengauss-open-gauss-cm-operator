@@ -56,15 +56,12 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		case util.ClusterSwitch:
 			//todo 业务逻辑
 			gsmodify := gs.DeepCopy()
-			//todo 业务逻辑
-			gsmodify.Spec.OperatorType = util.ClusterSwitch
-			gsmodify.Spec.Switchover.Status = util.Switching
 			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
 				return err
 			}
 			if err := r.switchover.Switchover(gs, ""); err != nil {
 				gsmodify.Spec.OperatorType = ""
-				gsmodify.Spec.Switchover.Status = util.Switching
+				// message
 				if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
 					return err
 				}
@@ -111,7 +108,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
 		//checkOpenGaussClusterStatus
 		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
-		gsClusterState, err := r.K8sClient.GetClusterState(gs.Namespace, fmt.Sprint("%s-0", gs.Name))
+		gsClusterState, err := r.K8sClient.GetClusterState(gs.Namespace, fmt.Sprintf("%s-0", gs.Name))
 		if err != nil {
 			return err
 		}
@@ -126,21 +123,19 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 				case util.ClusterResourceChange:
 					//todo 判断更新完成
 					isChangeSuccess, err := r.resourceAdjust.ClusterResourceChange(gs)
-					if err == nil && !isChangeSuccess {
+					if err != nil {
+						return err
+					}
+					if !isChangeSuccess {
 						return nil
 					}
 					gsmodify.Spec.OperatorType = ""
 					if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
 						return err
 					}
-					if err != nil {
+					gsStatus.State = util.ClusterPhaseRunning
+					if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 						return err
-					}
-					if isChangeSuccess {
-						gsStatus.State = util.ClusterPhaseRunning
-						if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-							return err
-						}
 					}
 					return nil
 				case util.ClusterInstanceChage:
