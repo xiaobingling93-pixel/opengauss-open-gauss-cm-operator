@@ -31,8 +31,7 @@ func (r *Switchover) Switchover(gs *gsv1.OpenGaussCluster, targetMasterPod strin
 	}
 
 	if targetMasterPod == "" {
-		return nil
-		klog.Info("TargetMasterPod is nil, don‘t need to switch.")
+		return errors.New("TargetMasterPod is nil, don‘t need to switch.")
 	} else {
 		_, err := r.K8sClient.ExecCommand(gs.Namespace, util.SwitchoverCommand, targetMasterPod)
 		if err != nil {

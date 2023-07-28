@@ -166,6 +166,8 @@ spec:
                       type: string
                     targetMasterPod:
                       type: string
+                    message:
+                      type: string
                   type: object
               type: object
             status:

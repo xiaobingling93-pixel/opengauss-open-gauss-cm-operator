@@ -52,34 +52,27 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		return nil
 	} else if isOperator && (gs.Status.State == util.ClusterPhaseRunning || gs.Status.State == util.ClusterPhaseReconciling) {
 		gsStatus.State = util.ClusterPhaseUpdating
+		gsmodify := gs.DeepCopy()
 		switch operatorType {
 		case util.ClusterSwitch:
 			//todo 业务逻辑
-			gsmodify := gs.DeepCopy()
-			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
-				return err
-			}
+			gsmodify.Spec.OperatorType = ""
+
 			if err := r.switchover.Switchover(gs, ""); err != nil {
-				gsmodify.Spec.OperatorType = ""
-				// message
+				gsmodify.Spec.Switchover.Status = util.Failed
+				gsmodify.Spec.Switchover.Message = err.Error()
 				if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
 					return err
 				}
 			}
-			gsmodify.Spec.OperatorType = ""
+
 			gsmodify.Spec.Switchover.Status = util.Complete
 			gsmodify.Spec.Switchover.SourceMasterPod = gsmodify.Spec.Switchover.TargetMasterPod
 			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
 				return err
 			}
-			gsStatus.State = util.ClusterPhaseRunning
-			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-				return err
-			}
 			return nil
 		case util.ClusterResourceChange:
-			//todo
-			gsStatus.State = util.ClusterPhaseRunning
 			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
@@ -118,10 +111,8 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 				gsmodify := gs.DeepCopy()
 				switch operatorType {
 				case util.ClusterSwitch:
-					//todo 判断更新完成
 					return nil
 				case util.ClusterResourceChange:
-					//todo 判断更新完成
 					isChangeSuccess, err := r.resourceAdjust.ClusterResourceChange(gs)
 					if err != nil {
 						return err
@@ -170,8 +161,9 @@ func NewClusterManagement(client customClient.K8sClient, switchover SwitchoverIn
 	switchover = NewSwitchover(client)
 	resourceAdjust = NewResourceAdjust(client, switchover)
 	return &ClusterManagement{
-		K8sClient:  client,
-		switchover: switchover,
+		K8sClient:      client,
+		switchover:     switchover,
+		resourceAdjust: resourceAdjust,
 	}
 }
 

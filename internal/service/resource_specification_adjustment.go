@@ -70,8 +70,13 @@ func (r *ResourceAdjust) ClusterResourceChange(gs *gsv1.OpenGaussCluster) (bool,
 	}
 
 	// 删除从节点
-	if err := r.deletePod(standbyPods, podsResourceChangeState); err != nil {
+	isDeletedStandby, err := r.deletePod(standbyPods, podsResourceChangeState)
+	if err != nil {
 		return false, err
+	} else {
+		if isDeletedStandby {
+			return false, nil
+		}
 	}
 
 	// 主从切换
@@ -80,21 +85,27 @@ func (r *ResourceAdjust) ClusterResourceChange(gs *gsv1.OpenGaussCluster) (bool,
 	}
 
 	// 删除主节点
-	if err := r.deletePod(primaryPods, podsResourceChangeState); err != nil {
+	isDeletePrimary, err := r.deletePod(primaryPods, podsResourceChangeState)
+	if err != nil {
 		return false, err
+	} else {
+		if isDeletePrimary {
+			return false, nil
+		}
 	}
 	return true, nil
 }
 
-func (r *ResourceAdjust) deletePod(pods []*v1.Pod, podsResourceChangeState map[string]bool) error {
+func (r *ResourceAdjust) deletePod(pods []*v1.Pod, podsResourceChangeState map[string]bool) (bool, error) {
 	for _, value := range pods {
 		if podsResourceChangeState[value.Name] {
 			if err := r.K8sClient.DeletePod(value.Name, value.Namespace); err != nil {
-				return err
+				return true, err
 			}
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 func (r *ResourceAdjust) isClusterAndPodStateNormal(pod *v1.Pod) string {
