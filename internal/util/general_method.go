@@ -49,6 +49,9 @@ func GetNamespacedName(name string, namespace string) types.NamespacedName {
 }
 
 func GetPodOrdinal(podName string) (int, error) {
+	if podName == "" {
+		return -1, nil
+	}
 	ordinal, err := strconv.Atoi(podName[(len(podName) - 1):])
 	if err != nil {
 		return ordinal, err
@@ -95,11 +98,11 @@ func CheckPodNameFormat(gsName, podName string, dnNum int) (int, error) {
 
 	ordinal, err := GetPodOrdinal(podName)
 	if err != nil {
-		return _, err
+		return -1, err
 	}
 
 	if !strings.Contains(podName, gsName+"-") || len(podName) != len(gsName)+2 || ordinal < 0 || ordinal >= dnNum {
-		return _, errors.New("podName illegal format")
+		return -1, errors.New("podName illegal format")
 	}
 
 	return ordinal, nil
