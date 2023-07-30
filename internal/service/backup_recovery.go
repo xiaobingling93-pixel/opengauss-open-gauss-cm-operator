@@ -709,13 +709,13 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 			failed := int(job.Status.Failed)
 			if succeeded == 1 {
 				// 获取数据节点nodeId
-				nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandGetDataNodeId, brRecovery.PodName), brRecovery.PodName)
+				nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandGetDataNodeId), brRecovery.PodName), brRecovery.PodName)
 				if err != nil {
 					return err
 				}
 				nodeId = strings.Replace(nodeId, "\n", "", -1)
 				// 启动数据节点
-				startLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandStartDn, nodeId), brRecovery.PodName)
+				startLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandStartDn), nodeId), brRecovery.PodName)
 				klog.Info(startLog)
 				if err != nil {
 					return err
@@ -727,7 +727,7 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 				modifyBr.Spec.Recoveries[i].Status = util.BrStageFailed
 			}
 			// 删除目录防止健康健康探针 /prohibition
-			if _, err := r.K8sClient.ExecCommand(br.Namespace, util.CommandRmProhibition, brRecovery.PodName); err != nil {
+			if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandRmProhibition), brRecovery.PodName); err != nil {
 				//if !strings.Contains(err.Error(), "File exists") {
 				return err
 				//}
@@ -737,20 +737,20 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 		// create 创建job
 		if brStatus == util.BrStageCreate {
 			// 创建目录防止健康健康探针
-			if _, err := r.K8sClient.ExecCommand(br.Namespace, util.CommandMkdirProhibition, brRecovery.PodName); err != nil {
+			if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandMkdirProhibition), brRecovery.PodName); err != nil {
 				if !strings.Contains(err.Error(), "File exists") {
 					return err
 				}
 			}
 			// 获取数据节点nodeId
-			nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandGetDataNodeId, brRecovery.PodName), brRecovery.PodName)
+			nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandGetDataNodeId), brRecovery.PodName), brRecovery.PodName)
 			if err != nil {
 				return err
 			}
 			nodeId = strings.Replace(nodeId, "\n", "", -1)
 
 			// 停止数据节点
-			stopLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.CommandStopDn, nodeId), brRecovery.PodName)
+			stopLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandStopDn), nodeId), brRecovery.PodName)
 			klog.Info(stopLog)
 			if err != nil {
 				return err

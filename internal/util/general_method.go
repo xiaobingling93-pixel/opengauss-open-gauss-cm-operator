@@ -107,3 +107,7 @@ func CheckPodNameFormat(gsName, podName string, dnNum int) (int, error) {
 
 	return ordinal, nil
 }
+
+func Command(command string) []string {
+	return []string{commandStr1, commandStr2, command}
+}

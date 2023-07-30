@@ -37,15 +37,9 @@ import (
 
 // OpenGaussClusterReconciler reconciles a OpenGaussCluster object
 type OpenGaussClusterReconciler struct {
-	K8sClient customClient.K8sClient
-	Scheme    *runtime.Scheme
-
-	clusterManagement  service.ClusterManagementInterface
-	backupRecovery     service.BackupRecoveryInterface
-	switchover         service.SwitchoverInterface
-	resourceAdjust     service.ResourceAdjustInterface
-	standbyReconstruct service.StandbyReconstructInterface
-	instanceMigration  service.InstanceMigrationInterface
+	K8sClient         customClient.K8sClient
+	Scheme            *runtime.Scheme
+	clusterManagement service.ClusterManagementInterface
 }
 
 //+kubebuilder:rbac:groups=gaussdb.gaussdb.middleware.cmos.cn,resources=opengaussclusters,verbs=get;list;watch;create;update;patch;delete
@@ -120,44 +114,9 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 	return nil
 }
 
-func (r *OpenGaussClusterReconciler) operationAndMaintenance(gs *gsv1.OpenGaussCluster) error {
-
-	// 备份、恢复、定时备份
-	if err := r.backupRecovery.ReconcileBackupRecovery(gs); err != nil {
-		return err
-	}
-
-	// 主从切换
-	//if err := r.switchover.ReconcileSwitchover(gs, "", "", ""); err != nil {
-	//	return err
-	//}
-
-	// 资源扩容/缩容
-	//if err := r.resourceAdjust.ReconcileResourceAdjust(gs); err != nil {
-	//	return err
-	//}
-
-	// 备机重建
-	if err := r.standbyReconstruct.ReconcileStandbyReconstruct(gs); err != nil {
-		return err
-	}
-
-	// 节点驱逐
-	if err := r.instanceMigration.ReconcileInstanceMigration(gs); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 // SetupWithManager sets up the controller with the Manager.
 func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager, options controller.Options) error {
-	r.clusterManagement = service.NewClusterManagement(r.K8sClient, r.switchover, r.resourceAdjust)
-	r.backupRecovery = service.NewBackupRecovery(r.K8sClient)
-	r.switchover = service.NewSwitchover(r.K8sClient)
-	r.resourceAdjust = service.NewResourceAdjust(r.K8sClient, r.switchover)
-	r.standbyReconstruct = service.NewStandbyReconstruct(r.K8sClient)
-	r.instanceMigration = service.NewInstanceMigration(r.K8sClient)
+	r.clusterManagement = service.NewClusterManagement(r.K8sClient)
 	return ctrl.NewControllerManagedBy(mgr).
 		WithOptions(options).
 		For(&gsv1.OpenGaussCluster{}).

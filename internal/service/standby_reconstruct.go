@@ -85,7 +85,7 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 func (s *StandbyReconstruct) execStandbyReconstruct(gs *gsv1.OpenGaussCluster, problemInstanceNodeId string) {
 	standbyReconstructStatus := util.SrStageRunning
 	standbyReconstructMsg := ""
-	commandStandbyReconstruct := util.ReplaceData(util.CommandStandbyReconstruct, problemInstanceNodeId)
+	commandStandbyReconstruct := util.ReplaceData(util.Command(util.CommandStandbyReconstruct), problemInstanceNodeId)
 	if _, err := s.K8sClient.ExecCommand(gs.Namespace, commandStandbyReconstruct, gs.Spec.StandbyReconstruct.ExecuteInstance); err != nil {
 		standbyReconstructStatus = util.SrStageFailed
 		standbyReconstructMsg = err.Error()
@@ -119,7 +119,7 @@ func (s *StandbyReconstruct) execStandbyReconstruct(gs *gsv1.OpenGaussCluster, p
 
 func (s *StandbyReconstruct) getProblemInstanceNodeId(gs *gsv1.OpenGaussCluster) (string, error) {
 	sr := gs.Spec.StandbyReconstruct
-	problemInstanceNodeId, err := s.K8sClient.ExecCommand(gs.Namespace, util.ReplaceData(util.CommandGetDataNodeId, sr.ProblemInstance), sr.ExecuteInstance)
+	problemInstanceNodeId, err := s.K8sClient.ExecCommand(gs.Namespace, util.ReplaceData(util.Command(util.CommandGetDataNodeId), sr.ProblemInstance), sr.ExecuteInstance)
 	if err != nil {
 		return "", util.ReturnError("Get Instance Node Id Error: ", err)
 	}
@@ -135,7 +135,7 @@ func (s *StandbyReconstruct) getProblemInstanceNodeId(gs *gsv1.OpenGaussCluster)
 }
 
 func (s *StandbyReconstruct) judgeNormalStateWithInstance(instance string, namespace string) error {
-	commandGetInstanceStatus := util.ReplaceData(util.CommandGetInstanceStatus, instance)
+	commandGetInstanceStatus := util.ReplaceData(util.Command(util.CommandGetInstanceStatus), instance)
 	executeInstanceState, err := s.K8sClient.ExecCommand(namespace, commandGetInstanceStatus, instance)
 	if err != nil {
 		return util.ReturnError("Get Instance Status Error: ", err)

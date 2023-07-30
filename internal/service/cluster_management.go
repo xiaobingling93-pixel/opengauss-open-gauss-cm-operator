@@ -21,16 +21,30 @@ var _ ClusterManagementInterface = &ClusterManagement{}
 type ClusterManagementInterface interface {
 	ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
 	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
-	InitMsg(gs *gsv1.OpenGaussCluster) error
 	UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 	MaintainClusterStatus(cluster *gsv1.OpenGaussCluster) error
 }
 
 type ClusterManagement struct {
-	K8sClient customClient.K8sClient
+	K8sClient          customClient.K8sClient
+	switchover         SwitchoverInterface
+	resourceAdjust     ResourceAdjustInterface
+	backupRecovery     BackupRecoveryInterface
+	standbyReconstruct StandbyReconstructInterface
+	instanceMigration  InstanceMigrationInterface
+}
 
-	switchover     SwitchoverInterface
-	resourceAdjust ResourceAdjustInterface
+func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
+	switchover := NewSwitchover(client)
+	resourceAdjust := NewResourceAdjust(client, switchover)
+	return &ClusterManagement{
+		K8sClient:          client,
+		switchover:         switchover,
+		resourceAdjust:     resourceAdjust,
+		backupRecovery:     NewBackupRecovery(client),
+		standbyReconstruct: NewStandbyReconstruct(client),
+		instanceMigration:  NewInstanceMigration(client),
+	}
 }
 
 func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) error {
@@ -102,6 +116,26 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		//checkOpenGaussClusterStatus
 		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
 		gsClusterState, err := r.K8sClient.GetClusterState(gs.Namespace, fmt.Sprintf("%s-0", gs.Name))
+
+		// 初始化权限
+		if err := r.initMsg(gs); err != nil {
+			return err
+		}
+		// 备份、恢复、定时备份
+		if err := r.backupRecovery.ReconcileBackupRecovery(gs); err != nil {
+			return err
+		}
+
+		// 备机重建
+		if err := r.standbyReconstruct.ReconcileStandbyReconstruct(gs); err != nil {
+			return err
+		}
+
+		// 节点驱逐
+		if err := r.instanceMigration.ReconcileInstanceMigration(gs); err != nil {
+			return err
+		}
+
 		if err != nil {
 			return err
 		}
@@ -157,17 +191,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 	return nil
 }
 
-func NewClusterManagement(client customClient.K8sClient, switchover SwitchoverInterface, resourceAdjust ResourceAdjustInterface) ClusterManagementInterface {
-	switchover = NewSwitchover(client)
-	resourceAdjust = NewResourceAdjust(client, switchover)
-	return &ClusterManagement{
-		K8sClient:      client,
-		switchover:     switchover,
-		resourceAdjust: resourceAdjust,
-	}
-}
-
-func (r *ClusterManagement) InitMsg(gs *gsv1.OpenGaussCluster) error {
+func (r *ClusterManagement) initMsg(gs *gsv1.OpenGaussCluster) error {
 	state := gs.Status.State
 	if !gs.Spec.IsInit && state == "Running" {
 		// 获取主节点
@@ -177,7 +201,7 @@ func (r *ClusterManagement) InitMsg(gs *gsv1.OpenGaussCluster) error {
 			return nil
 		}
 		// 在主节点执行初始化命令
-		_, err = r.K8sClient.ExecCommand(gs.Namespace, util.GetInitCommand, primaryPodName)
+		_, err = r.K8sClient.ExecCommand(gs.Namespace, util.Command(util.GetInitCommand), primaryPodName)
 		if err != nil {
 			klog.Errorf("init err %s", err)
 		}
@@ -785,7 +809,7 @@ func getCmsPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 				{
 					Name:         util.ContainerNameGaussCms,
 					Image:        gs.Spec.Images.GaussDB,
-					Command:      util.GaussDbCommand,
+					Command:      util.Command(util.GaussDbCommand),
 					Env:          setGaussCmsEnv(),
 					Resources:    getContainerResources(&gs.Spec.DBResources),
 					VolumeMounts: setGaussCmsVolumeMounts(),
@@ -947,7 +971,7 @@ func getDbPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 				{
 					Name:         util.ContainerNameGaussDb,
 					Image:        gs.Spec.Images.GaussDB,
-					Command:      util.GaussDbCommand,
+					Command:      util.Command(util.GaussDbCommand),
 					Env:          setGaussDbEnv(),
 					Resources:    getContainerResources(&gs.Spec.DBResources),
 					VolumeMounts: setGaussDbVolumeMounts(),
