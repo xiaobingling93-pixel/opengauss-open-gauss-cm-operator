@@ -1437,7 +1437,7 @@ func findFixedPodIp(gs *gsv1.OpenGaussCluster, podType string, ordinal int) []st
 	return nil
 }
 
-func fixedPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) {
+func recordPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) {
 
 	if util.NetworkTypeNodePort != gs.Spec.NetworkType {
 		return
@@ -1445,28 +1445,64 @@ func fixedPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus
 
 	oldConditions := gs.Status.Conditions
 	newConditions := gsStatus.Conditions
-	oldSize := len(oldConditions)
-	newSize := len(newConditions)
-	smallSize := oldSize
-	if smallSize > newSize {
-		smallSize = newSize
+	if oldConditions == nil {
+		return
 	}
+	size := int(*gs.Spec.DataNodeNum)
 
-	for i := 0; i < smallSize; i++ {
-		ordinal, _ := util.GetPodOrdinal(newConditions[i].Name)
-		if ordinal != i {
+	for i := 0; i < size; i++ {
+		//todo: 考虑扩缩容节点数量
+		oldNil := util.IsEmptyStruct(oldConditions[i])
+		newNil := util.IsEmptyStruct(newConditions[i])
+		// old nil new nil
+		if oldNil && newNil {
 			continue
 		}
-		if newConditions[i].Ips == nil {
-			newConditions[i].Ips = oldConditions[i].Ips
+		// old nil  new !=nil
+		if oldNil && !newNil {
+			continue
 		}
-		//todo: 需要更精准判断ip是否相同
-		if len(newConditions[i].Ips) != len(oldConditions[i].Ips) {
-			gsStatus.State = "Error"
-			gsStatus.Message = fmt.Sprintf("%s pod Ip conflict, old pod Ip is %s, "+
-				"new pod is %s", newConditions[i].Name, oldConditions[i].Ips, newConditions[i].Ips)
+		// old != nil new == nil
+		if !oldNil && newNil {
+			ordinal, _ := util.GetPodOrdinal(oldConditions[i].Name)
+			if ordinal != i {
+				continue
+			}
+			newConditions[i] = oldConditions[i]
+		}
+		if !oldNil && !newNil {
+			newOrd, _ := util.GetPodOrdinal(newConditions[i].Name)
+			oldOrd, _ := util.GetPodOrdinal(oldConditions[i].Name)
+			if newOrd != i || oldOrd != i {
+				continue
+			}
+			if newConditions[i].Ips == nil {
+				newConditions[i].Ips = oldConditions[i].Ips
+			}
+			if oldConditions[i].Ips == nil {
+				continue
+			}
+
+			// 判断ip是否相同
+			if !isEqualIps(newConditions[i].Ips, oldConditions[i].Ips) {
+				gsStatus.State = "Error"
+				gsStatus.Message = fmt.Sprintf("%s pod Ip conflict, old pod Ip is %s, "+
+					"new pod is %s", newConditions[i].Name, oldConditions[i].Ips, newConditions[i].Ips)
+			}
 		}
 	}
+}
+
+func isEqualIps(newIps, oldIps []string) bool {
+	if len(newIps) != len(oldIps) {
+		return false
+	}
+	for i := 0; i < len(newIps); i++ {
+		if newIps[i] != oldIps[i] && oldIps[i] != "" {
+			return false
+		}
+	}
+	return true
 }
 
 func MakePodCondition(pod *v1.Pod) *gsv1.OpenGaussPodCondition {
@@ -1494,7 +1530,7 @@ func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussClust
 		}*/
 	gsStatus.Replicas = gs.Spec.DataNodeNum
 
-	fixedPodIp(gs, gsStatus)
+	recordPodIp(gs, gsStatus)
 
 	// 判断数据是否有变动
 	if isConsistentStatus(gs, gsStatus) {
