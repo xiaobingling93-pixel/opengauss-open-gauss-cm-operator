@@ -18,10 +18,8 @@ package main
 
 import (
 	"flag"
-	"k8s.io/apimachinery/pkg/labels"
 	customClient "openGauss-operator/internal/client"
 	"os"
-	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"strconv"
 	"time"
 
@@ -75,9 +73,6 @@ func main() {
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
-	set := labels.Set{}
-	set["ogc-operator-name"] = "zhengxin-test"
-
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme:                 scheme,
 		MetricsBindAddress:     metricsAddr,
@@ -85,17 +80,6 @@ func main() {
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
 		LeaderElectionID:       "8a6f4dfa.gaussdb.middleware.cmos.cn",
-		NewCache: cache.BuilderWithOptions(cache.Options{
-			Scheme: scheme,
-			SelectorsByObject: cache.SelectorsByObject{
-				&gsv1.OpenGaussCluster{}: {
-					Label: labels.SelectorFromSet(set),
-				},
-				&gsv1.OpenGaussBackupRecovery{}: {
-					Label: labels.SelectorFromSet(set),
-				},
-			},
-		}),
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
 		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly

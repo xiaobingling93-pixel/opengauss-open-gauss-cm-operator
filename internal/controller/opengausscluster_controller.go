@@ -74,6 +74,10 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 		logger.Error(err, "Failed to get CR")
 		return reconcile.Result{}, err
 	}
+	//todo: 临时区分环境
+	if gs.GetLabels()["ogc-operator"] != "zhengxin-test" {
+		return reconcile.Result{}, nil
+	}
 
 	if err := r.reconcileOpenGauss(gs); err != nil {
 		klog.Error(err)

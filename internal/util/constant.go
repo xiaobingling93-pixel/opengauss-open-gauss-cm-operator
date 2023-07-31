@@ -65,7 +65,7 @@ const (
 const (
 	ContainerPortExporter  = 9187
 	ExporterDataSourceName = "DATA_SOURCE_NAME"
-	ExporterUsername       = "zhengxin"
+	ExporterUsername       = "monitor"
 	ExporterPassword       = "Test_123"
 )
 
