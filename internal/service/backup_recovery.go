@@ -565,18 +565,15 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 					modifyBr.Spec.Backups[i].Status = util.BrStageFailed
 					continue
 				} else {
-					return err
+					return util.ReturnError("Get manual backup job error", err)
 				}
 			}
-			succeeded := int(job.Status.Succeeded)
-			failed := int(job.Status.Failed)
-			if succeeded == 1 {
-				modifyBr.Spec.Backups[i].Status = util.BrStageSucceed
-			}
-			if failed == 1 {
-				modifyBr.Spec.Backups[i].Status = util.BrStageFailed
-			}
 
+			status, err := r.dealManualBackupStatus(job)
+			if err != nil {
+				return err
+			}
+			modifyBr.Spec.Backups[i].Status = status
 		}
 
 		// create 创建job
@@ -616,6 +613,38 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 	}
 
 	return nil
+}
+
+func (r *BackupRecovery) dealManualBackupStatus(job *v1.Job) (string, error) {
+	succeeded := int(job.Status.Succeeded)
+	failed := int(job.Status.Failed)
+
+	if succeeded == 1 {
+		backupPodList, err := r.K8sClient.GetPodList(job.Namespace, job.Spec.Selector.MatchLabels)
+		if err != nil {
+			return "", err
+		}
+		for _, pod := range backupPodList {
+			podPhase := pod.Status.Phase
+			if podPhase != util.JobPodCompletedStatus {
+				continue
+			}
+			backupLog, err := r.K8sClient.GetPodLog(pod.Namespace, pod.Name)
+			if err != nil {
+				return "", err
+			}
+			if strings.Contains(backupLog, util.BackupSucceedLogSign) {
+				return util.BrStageSucceed, nil
+			} else {
+				return util.BrStageFailed, nil
+			}
+		}
+
+	}
+	if failed == 1 {
+		return util.BrStageFailed, nil
+	}
+	return util.BrStageRunning, nil
 }
 
 func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {

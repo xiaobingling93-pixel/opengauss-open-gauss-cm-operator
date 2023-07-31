@@ -103,6 +103,9 @@ const (
 	TransferPassword            = "test#123"
 	EnvNameInstanceIp           = "instanceIp"
 	BackoffLimit                = 3
+	PodLogTailLine              = 20
+	BackupSucceedLogSign        = "completed"
+	JobPodCompletedStatus       = "Succeeded"
 )
 
 // clusterState

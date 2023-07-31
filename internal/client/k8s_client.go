@@ -396,6 +396,38 @@ func (k *K8sClient) ExecCommand(namespace string, command []string, targetName s
 	return stdout, err
 }
 
+func (k *K8sClient) GetPodLog(namespace, podName string) (string, error) {
+	clientSet, err := kubernetes.NewForConfig(k.config)
+	if err != nil {
+		return "", util.ReturnError("Create clientSet Error", err)
+	}
+
+	// 获取最后20行日志
+	var lines int64 = util.PodLogTailLine
+
+	//如果不指定TailLines的话，会获取pod从运行到当前的所有日志
+	req := clientSet.CoreV1().Pods(namespace).GetLogs(podName, &v1.PodLogOptions{TailLines: &lines})
+
+	podLogs, err := req.Stream(context.TODO())
+	if err != nil {
+		return "", util.ReturnError("Get pod log Error", err)
+	}
+	defer func() {
+		if podLogs != nil {
+			podLogs.Close()
+		}
+	}()
+
+	// 日志处理
+	buf := new(bytes.Buffer)
+	_, err = io.Copy(buf, podLogs)
+	if err != nil {
+		return "", util.ReturnError("Copy pod logs Error", err)
+	}
+	str := buf.String()
+	return str, nil
+}
+
 func (k *K8sClient) ExecToPodThroughAPI(command []string, containerName, podName, namespace string, stdin io.Reader) (string, string, error) {
 	klog.V(4).Info("exec To Pod Through API %v/%v -- %v", namespace, podName, command)
 	clientset, err := kubernetes.NewForConfig(k.config)
