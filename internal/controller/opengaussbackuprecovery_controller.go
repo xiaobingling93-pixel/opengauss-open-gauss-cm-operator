@@ -73,6 +73,11 @@ func (r *OpenGaussBackupRecoveryReconciler) Reconcile(ctx context.Context, reque
 		return reconcile.Result{}, err
 	}
 
+	//todo: 临时区分环境
+	if br.GetLabels()["ogc-operator-name"] != "zhengxin-test" {
+		return reconcile.Result{}, nil
+	}
+
 	if err := r.backupRecovery.ReconcileBrBackupRecovery(br); err != nil {
 		return ctrl.Result{}, err
 	}

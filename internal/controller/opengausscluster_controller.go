@@ -75,7 +75,7 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 		return reconcile.Result{}, err
 	}
 	//todo: 临时区分环境
-	if gs.GetLabels()["ogc-operator"] != "zhengxin-test" {
+	if gs.GetLabels()["ogc-operator-name"] != "zhengxin-test" {
 		return reconcile.Result{}, nil
 	}
 
