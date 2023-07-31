@@ -47,6 +47,12 @@ func (r *Switchover) Switchover(gs *gsv1.OpenGaussCluster, targetMasterPod strin
 			return err
 		}
 		if sourceName == targetMasterPod {
+			gsmodify := gs.DeepCopy()
+			gsmodify.Spec.Switchover.SourceMasterPod = targetMasterPod
+			gsmodify.Spec.Switchover.TargetMasterPod = targetMasterPod
+			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
+				return err
+			}
 			return nil
 		} else {
 			time.Sleep(2 * time.Second)
