@@ -18,8 +18,10 @@ package main
 
 import (
 	"flag"
+	"k8s.io/apimachinery/pkg/labels"
 	customClient "openGauss-operator/internal/client"
 	"os"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"strconv"
 	"time"
 
@@ -80,6 +82,10 @@ func main() {
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
 		LeaderElectionID:       "8a6f4dfa.gaussdb.middleware.cmos.cn",
+		NewCache: cache.BuilderWithOptions(cache.Options{
+			Scheme: scheme,
+			Resync: &resyncTime,
+		}),
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
 		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
