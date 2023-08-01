@@ -59,10 +59,6 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 
 	logger := log.FromContext(ctx)
 	startTime := time.Now()
-	logger.Info("Started syncing OpenGaussCluster ")
-	defer func() {
-		logger.Info("Finished syncing OpenGaussCluster " + fmt.Sprintf("%s", time.Since(startTime)))
-	}()
 
 	// Get OpenGaussCluster Object
 	gs, err := r.K8sClient.GetOpenGaussCluster(request.NamespacedName)
@@ -75,9 +71,13 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 		return reconcile.Result{}, err
 	}
 	//todo: 临时区分环境
-	if gs.GetLabels()["ogc-operator-name"] != "zhengxin-test" {
+	if gs.GetLabels()["ogc-operator-name"] != "test-930" {
 		return reconcile.Result{}, nil
 	}
+	logger.Info("Started syncing OpenGaussCluster ")
+	defer func() {
+		logger.Info("Finished syncing OpenGaussCluster " + fmt.Sprintf("%s", time.Since(startTime)))
+	}()
 
 	if err := r.reconcileOpenGauss(gs); err != nil {
 		klog.Error(err)

@@ -114,8 +114,11 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		//todo
 		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
 		//checkOpenGaussClusterStatus
-		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
 		gsClusterState, err := r.K8sClient.GetClusterState(gs.Namespace, fmt.Sprintf("%s-0", gs.Name))
+		if err != nil {
+			klog.Error(err)
+		}
+		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
 
 		// 初始化权限
 		if err := r.initMsg(gs); err != nil {
@@ -136,9 +139,6 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			return err
 		}
 
-		if err != nil {
-			return err
-		}
 		if ok && gsClusterState == util.OpenGaussRunningState {
 			if isOperator && gs.Status.State == util.ClusterPhaseUpdating {
 				//更新CRD,去掉gs 标签，update gs

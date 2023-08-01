@@ -18,7 +18,6 @@ package main
 
 import (
 	"flag"
-	"k8s.io/apimachinery/pkg/labels"
 	customClient "openGauss-operator/internal/client"
 	"os"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
