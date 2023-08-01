@@ -751,16 +751,23 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 				}
 				// 修改恢复状态
 				modifyBr.Spec.Recoveries[i].Status = util.BrStageSucceed
+				// 删除目录防止健康健康探针 /prohibition
+				if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandRmProhibition), brRecovery.PodName); err != nil {
+					if !strings.Contains(err.Error(), "File exists") {
+						return err
+					}
+				}
 			}
 			if failed == 1 {
 				modifyBr.Spec.Recoveries[i].Status = util.BrStageFailed
+				// 删除目录防止健康健康探针 /prohibition
+				if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandRmProhibition), brRecovery.PodName); err != nil {
+					if !strings.Contains(err.Error(), "File exists") {
+						return err
+					}
+				}
 			}
-			// 删除目录防止健康健康探针 /prohibition
-			if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandRmProhibition), brRecovery.PodName); err != nil {
-				//if !strings.Contains(err.Error(), "File exists") {
-				return err
-				//}
-			}
+
 		}
 
 		// create 创建job
