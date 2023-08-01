@@ -57,10 +57,6 @@ func (r *OpenGaussBackupRecoveryReconciler) Reconcile(ctx context.Context, reque
 
 	logger := log.FromContext(ctx)
 	startTime := time.Now()
-	logger.Info("Started syncing OpenGaussBackupRecovery ")
-	defer func() {
-		logger.Info("Finished syncing OpenGaussBackupRecovery " + fmt.Sprintf("%s", time.Since(startTime)))
-	}()
 
 	// Get OpenGaussBackupRecovery Object
 	br, err := r.K8sClient.GetOpenGaussBackupRecovery(request.NamespacedName)
@@ -74,9 +70,15 @@ func (r *OpenGaussBackupRecoveryReconciler) Reconcile(ctx context.Context, reque
 	}
 
 	//todo: 临时区分环境
-	if br.GetLabels()["ogc-operator-name"] != "zhengxin-test" {
+	if br.GetLabels()["ogc-operator-name"] != "test-930" {
 		return reconcile.Result{}, nil
 	}
+	logger.Info("Started syncing OpenGaussBackupRecovery ")
+	defer func() {
+		if br.GetLabels()["ogc-operator-name"] == "test-930" {
+			logger.Info("Finished syncing OpenGaussBackupRecovery " + fmt.Sprintf("%s", time.Since(startTime)))
+		}
+	}()
 
 	if err := r.backupRecovery.ReconcileBrBackupRecovery(br); err != nil {
 		return ctrl.Result{}, err

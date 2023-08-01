@@ -76,7 +76,9 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 	}
 	logger.Info("Started syncing OpenGaussCluster ")
 	defer func() {
-		logger.Info("Finished syncing OpenGaussCluster " + fmt.Sprintf("%s", time.Since(startTime)))
+		if gs.GetLabels()["ogc-operator-name"] == "test-930" {
+			logger.Info("Finished syncing OpenGaussCluster " + fmt.Sprintf("%s", time.Since(startTime)))
+		}
 	}()
 
 	if err := r.reconcileOpenGauss(gs); err != nil {
