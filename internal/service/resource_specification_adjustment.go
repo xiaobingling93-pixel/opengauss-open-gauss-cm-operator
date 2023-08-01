@@ -69,6 +69,18 @@ func (r *ResourceAdjust) ClusterResourceChange(gs *gsv1.OpenGaussCluster) (bool,
 		}
 	}
 
+	needChangeResource := false
+	for _, v := range podsResourceChangeState {
+		if v {
+			needChangeResource = v
+			break
+		}
+	}
+
+	if !needChangeResource {
+		return true, nil
+	}
+
 	// 删除从节点
 	isDeletedStandby, err := r.deletePod(standbyPods, podsResourceChangeState)
 	if err != nil {
