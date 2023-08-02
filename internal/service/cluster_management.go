@@ -168,9 +168,9 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 					//todo 判断更新完成
 
 					return nil
-				case util.ClusterDrainPod:
-					//todo 判断更新完成
-					return nil
+				//case util.ClusterDrainPod:
+				//	//todo 判断更新完成
+				//	return nil
 				default:
 					//todo
 					return nil
