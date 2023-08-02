@@ -26,6 +26,7 @@ import (
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/service"
+	"openGauss-operator/internal/util"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -88,6 +89,31 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 	return reconcile.Result{}, nil
 }
 func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluster) error {
+
+	// add Finalizers
+	if gs.DeletionTimestamp.IsZero() {
+		if !util.ContainsStr(gs.Finalizers, util.FinalizerName) {
+			gs.Finalizers = append(gs.Finalizers, util.FinalizerName)
+			if err := r.K8sClient.Update(gs); err != nil {
+				return err
+			}
+		}
+	} else {
+		// delete data
+		if !util.ContainsStr(gs.Finalizers, util.FinalizerName) {
+			if err := r.K8sClient.DeleteGSData(gs); err != nil {
+				return err
+			}
+		}
+		gs.Finalizers = util.RemoveStr(gs.Finalizers, util.FinalizerName)
+		if err := r.K8sClient.Update(gs); err != nil {
+			return err
+		}
+		// delete pv
+		if err := r.K8sClient.DeleteRedisClusterPV(gs); err != nil {
+			return err
+		}
+	}
 
 	// Skip manual maintenance
 	if maintenance := gs.Spec.Maintenance; maintenance {

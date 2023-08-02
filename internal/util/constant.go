@@ -113,6 +113,15 @@ const (
 	RUNNING = "Running"
 )
 
+// delete data
+const (
+	FinalizerName        = "opengauss.finalizers.io"
+	LabelOwnerCluster    = "OwnerCluster"
+	LabelJobName         = "job-name"
+	LabelMiddlewareKey   = "middleware"
+	LabelMiddlewareValue = "opengauss"
+)
+
 // switchover
 const (
 	Failed   = "failed"

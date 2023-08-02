@@ -111,3 +111,30 @@ func CheckPodNameFormat(gsName, podName string, dnNum int) (int, error) {
 func Command(command string) []string {
 	return []string{commandStr1, commandStr2, command}
 }
+
+func ContainsStr(slice []string, s string) bool {
+	for _, item := range slice {
+		if item == s {
+			return true
+		}
+	}
+	return false
+}
+
+func RemoveStr(slice []string, s string) (result []string) {
+	for _, item := range slice {
+		if item == s {
+			continue
+		}
+		result = append(result, item)
+	}
+	return result
+}
+
+func GetJobLabels(gs *gsv1.OpenGaussCluster, name string) map[string]string {
+	return map[string]string{
+		LabelOwnerCluster:  gs.Name,
+		LabelMiddlewareKey: LabelMiddlewareValue,
+		LabelJobName:       name,
+	}
+}
