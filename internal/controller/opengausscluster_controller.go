@@ -100,7 +100,7 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 		}
 	} else {
 		// delete data
-		if !util.ContainsStr(gs.Finalizers, util.FinalizerName) {
+		if util.ContainsStr(gs.Finalizers, util.FinalizerName) {
 			if err := r.K8sClient.DeleteGSData(gs); err != nil {
 				return err
 			}
