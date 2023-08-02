@@ -12,6 +12,7 @@ import (
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -98,13 +99,13 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 				return err
 			}
 			return nil
-		case util.ClusterDrainPod:
-			//todo
-
-			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-				return err
-			}
-			return nil
+		//case util.ClusterDrainPod:
+		//	//todo
+		//
+		//	if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+		//		return err
+		//	}
+		//	return nil
 		default:
 			//todo
 
@@ -858,7 +859,8 @@ func getClusterXml(gs *gsv1.OpenGaussCluster) (error, map[string]string) {
 	architecture := gs.Spec.Architecture
 
 	if util.ArchitectureSplit == architecture {
-		fileName := "customConfig\\configmap\\cluster_split_" + strconv.Itoa(int(*gs.Spec.DataNodeNum)) + ".xml"
+		fileName := path.Join("customConfig", "configmap",
+			"cluster_split_"+strconv.Itoa(int(*gs.Spec.DataNodeNum))+".xml")
 		err, data[util.SubPathClusterXml] = readFile(fileName)
 		return err, data
 	} else {
@@ -1476,7 +1478,7 @@ func recordPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatu
 			if newOrd != i || oldOrd != i {
 				continue
 			}
-			if newConditions[i].Ips == nil {
+			if newConditions[i].Ips == nil || len(newConditions[i].Ips) == 0 {
 				newConditions[i].Ips = oldConditions[i].Ips
 			}
 			if oldConditions[i].Ips == nil {
@@ -1545,8 +1547,29 @@ func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussClust
 }
 
 func isConsistentStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) bool {
-	return gs.Status.State == gsStatus.State &&
-		gs.Status.Replicas == gsStatus.Replicas &&
-		gs.Status.CurrentReplicas == gsStatus.CurrentReplicas &&
-		len(gs.Status.Conditions) == len(gsStatus.Conditions)
+
+	if gs.Status.State != gsStatus.State ||
+		gs.Status.Replicas == gsStatus.Replicas ||
+		gs.Status.CurrentReplicas == gsStatus.CurrentReplicas ||
+		gs.Status.CurrentCmsReplicas == gsStatus.CurrentCmsReplicas ||
+		len(gs.Status.Conditions) == len(gsStatus.Conditions) {
+		return false
+	}
+	for i, condition := range gs.Status.Conditions {
+		newCondition := gsStatus.Conditions[i]
+		if condition.Phase != newCondition.Phase ||
+			condition.NodeIp != newCondition.NodeIp ||
+			condition.NodeName != newCondition.NodeName ||
+			condition.Message != newCondition.Message ||
+			len(condition.Ips) != len(newCondition.Ips) {
+			return false
+		}
+		for j, ip := range condition.Ips {
+			if ip != newCondition.Ips[j] {
+				return false
+			}
+		}
+	}
+
+	return true
 }

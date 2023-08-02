@@ -177,7 +177,7 @@ const (
 	ClusterSwitch         = "switch"
 	ClusterResourceChange = "resourceChange"
 	ClusterInstanceChage  = "instanceChange"
-	ClusterDrainPod       = "drainPod"
+	//ClusterDrainPod       = "drainPod"
 )
 const (
 	OpenGaussRunningState = "Normal"
