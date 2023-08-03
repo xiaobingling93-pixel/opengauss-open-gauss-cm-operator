@@ -259,7 +259,7 @@ func initRecoveriesData(gs *gsv1.OpenGaussCluster) []gsv1.BrData {
 	}
 	for _, recovery := range recoveries {
 		ordinal, err := util.GetPodOrdinal(recovery.PodName)
-		if err != nil {
+		if err != nil || ordinal == -1 {
 			continue
 		}
 		data[ordinal].Status = util.BrStageCreate
