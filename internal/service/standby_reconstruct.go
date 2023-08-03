@@ -62,6 +62,9 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 		}
 		modifyGs.Spec.StandbyReconstruct.Status = util.SrStageRunning
 		now := time.Now()
+		if modifyGs.Annotations == nil {
+			modifyGs.Annotations = make(map[string]string)
+		}
 		modifyGs.Annotations[util.SrAnnotationStartTimeKey] = now.Format(util.TimeFormat)
 
 		// 执行备机重建命令
