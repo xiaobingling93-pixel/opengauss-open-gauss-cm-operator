@@ -87,6 +87,7 @@ type DBStorageTemplate struct {
 
 type SwitchoverMessage struct {
 	TargetMasterPod string `json:"targetMasterPod,omitempty"`
+	Status          string `json:"status,omitempty"`
 }
 
 type BackRecoveryTemplate struct {

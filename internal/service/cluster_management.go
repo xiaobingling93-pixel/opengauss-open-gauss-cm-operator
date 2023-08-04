@@ -101,7 +101,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		//todo
 		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
 		//checkOpenGaussClusterStatus
-		gsClusterState, err := r.K8sClient.GetClusterState(gs.Namespace, fmt.Sprintf("%s-0", gs.Name))
+		gsClusterState, err := r.K8sClient.GetClusterStateByAllPod(gs)
 		if err != nil {
 			klog.Error(err)
 		}

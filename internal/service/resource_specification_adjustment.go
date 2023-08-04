@@ -124,6 +124,12 @@ func (r *ResourceAdjust) isClusterAndPodStateNormal(pod *v1.Pod) string {
 	if !IsRunningAndReady(pod) {
 		return ""
 	}
+
+	// Determine if there is a deletiontimestamp flag
+	if !pod.DeletionTimestamp.IsZero() {
+		return ""
+	}
+
 	clusterState, err := r.K8sClient.GetClusterState(pod.Namespace, pod.Name)
 	if err != nil {
 		return ""

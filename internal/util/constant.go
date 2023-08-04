@@ -142,6 +142,13 @@ const (
 	ImAnnotationStartTimeKey = "StandbyReconstructStartTime"
 )
 
+// switchover state
+const (
+	SOBegin    = "begin"
+	SOComplete = "complete"
+	SOFailed   = "failed"
+)
+
 const (
 	ClusterPhaseNone        = ""
 	ClusterPhaseCreating    = "Creating"

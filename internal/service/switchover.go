@@ -24,29 +24,43 @@ func NewSwitchover(client customClient.K8sClient) SwitchoverInterface {
 }
 
 func (r *Switchover) Switchover(gs *gsv1.OpenGaussCluster, targetMasterPod string) error {
-	if targetMasterPod == "" {
-		switchover := gs.Spec.Switchover
-		targetMasterPod = switchover.TargetMasterPod
+	switchover := gs.Spec.Switchover
+	status := switchover.Status
+
+	if status != util.SOBegin {
+		return nil
 	}
 
 	if targetMasterPod == "" {
-		klog.Error("TargetMasterPod is nil, don‘t need to switch.")
-		return nil
-	} else {
-		sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
-		klog.Info(fmt.Sprintf("primary pod name: %s", sourceName))
-		if err != nil {
-			return err
-		}
-		if sourceName == targetMasterPod {
+		if switchover.TargetMasterPod == "" {
+			klog.Error("TargetMasterPod is nil, don‘t need to switch.")
 			return nil
 		}
-		_, err = r.K8sClient.ExecCommand(gs.Namespace, util.Command(util.CommandSwitchover), targetMasterPod)
-		if err != nil {
-			return err
-		}
+		targetMasterPod = switchover.TargetMasterPod
+	}
+
+	sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
+	klog.Info(fmt.Sprintf("Primary pod name: %s", sourceName))
+	if err != nil {
+		status = util.SOFailed
+		return err
+	}
+	if sourceName == targetMasterPod {
+		klog.Info("Current primary pod is equal to the target primary pod ,don't need to switch.")
 		return nil
 	}
+	_, err = r.K8sClient.ExecCommand(gs.Namespace, util.Command(util.CommandSwitchover), targetMasterPod)
+	if err != nil {
+		status = util.SOFailed
+		return err
+	}
+	status = util.SOComplete
+	modifyGs := gs.DeepCopy()
+	modifyGs.Spec.Switchover.Status = status
+	if err := r.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+		klog.Error(util.ReturnError("Switchover update gs error:", err))
+	}
+	return nil
 
 	//for i := 1; i < 4; i++ {
 	//	sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
