@@ -86,10 +86,7 @@ type DBStorageTemplate struct {
 }
 
 type SwitchoverMessage struct {
-	SourceMasterPod string `json:"sourceMasterPod,omitempty"`
 	TargetMasterPod string `json:"targetMasterPod,omitempty"`
-	Status          string `json:"status,omitempty"` // complete  failed
-	Message         string `json:"message,omitempty"`
 }
 
 type BackRecoveryTemplate struct {

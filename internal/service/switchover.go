@@ -7,7 +7,6 @@ import (
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
-	"time"
 )
 
 type SwitchoverInterface interface {
@@ -31,44 +30,47 @@ func (r *Switchover) Switchover(gs *gsv1.OpenGaussCluster, targetMasterPod strin
 	}
 
 	if targetMasterPod == "" {
-		return errors.New("TargetMasterPod is nil, don‘t need to switch.")
+		klog.Error("TargetMasterPod is nil, don‘t need to switch.")
+		return nil
 	} else {
-		_, err := r.K8sClient.ExecCommand(gs.Namespace, util.SwitchoverCommand, targetMasterPod)
-		if err != nil {
-			return err
-		}
-		time.Sleep(2 * time.Second)
-	}
-
-	for i := 1; i < 4; i++ {
 		sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
 		klog.Info(fmt.Sprintf("primary pod name: %s", sourceName))
 		if err != nil {
 			return err
 		}
 		if sourceName == targetMasterPod {
-			gsmodify := gs.DeepCopy()
-			gsmodify.Spec.Switchover.SourceMasterPod = targetMasterPod
-			gsmodify.Spec.Switchover.TargetMasterPod = targetMasterPod
-			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
-				return err
-			}
 			return nil
-		} else {
-			time.Sleep(2 * time.Second)
 		}
+		_, err = r.K8sClient.ExecCommand(gs.Namespace, util.Command(util.CommandSwitchover), targetMasterPod)
+		if err != nil {
+			return err
+		}
+		return nil
 	}
-	return errors.New("switchover timeout!")
+
+	//for i := 1; i < 4; i++ {
+	//	sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
+	//	klog.Info(fmt.Sprintf("primary pod name: %s", sourceName))
+	//	if err != nil {
+	//		return err
+	//	}
+	//	if sourceName == targetMasterPod {
+	//		return nil
+	//	} else {
+	//		time.Sleep(2 * time.Second)
+	//	}
+	//}
+	return errors.New("switchover failed!")
 }
 
-func (r *Switchover) updateSwitchoverStatus(gs *gsv1.OpenGaussCluster, status string, sourceMasterPod string, targetMasterPod string) error {
-	modifyGs := gs.DeepCopy()
-	modifyGs.Spec.Switchover.Status = status
-	modifyGs.Spec.Switchover.SourceMasterPod = sourceMasterPod
-	modifyGs.Spec.Switchover.TargetMasterPod = targetMasterPod
-	if err := r.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
-		klog.Errorf("update switchover err: %s", err)
-		return err
-	}
-	return nil
-}
+//func (r *Switchover) updateSwitchoverStatus(gs *gsv1.OpenGaussCluster, status string, sourceMasterPod string, targetMasterPod string) error {
+//	modifyGs := gs.DeepCopy()
+//	modifyGs.Spec.Switchover.Status = status
+//	modifyGs.Spec.Switchover.SourceMasterPod = sourceMasterPod
+//	modifyGs.Spec.Switchover.TargetMasterPod = targetMasterPod
+//	if err := r.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+//		klog.Errorf("update switchover err: %s", err)
+//		return err
+//	}
+//	return nil
+//}

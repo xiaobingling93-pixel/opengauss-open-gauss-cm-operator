@@ -42,3 +42,18 @@ const CommandGetInstanceStatus = "su - omm -c \" " +
 
 // 备机重建
 const CommandStandbyReconstruct = "su - omm -c 'cm_ctl build -n ${1} -D /opengauss/cluster/datanode/dn1' "
+
+// 主从切换
+const CommandSwitchover = "su - omm -c 'gs_ctl switchover -D /opengauss/cluster/datanode/dn1'"
+
+// 获取主节点名称
+const CommandGetPrimaryPodName = "su - omm -c \"" +
+	"cm_ctl query -Cv|grep '|' |tr '|' '\\n' |grep 'Primary'\"|awk '{print $2}'"
+
+// 获取集群状态
+const CommandGetClusterState = "su - omm -c \"" +
+	"cm_ctl query -Cv|grep 'cluster_state'\"|awk '{print $3}'"
+
+// 获取所有节点状态
+const CommandGetPodsState = "su - omm -c \"" +
+	"cm_ctl query -Cv|sed -n '20p'|tr '|' '\\n'\"|awk '{print $2,$6}'"

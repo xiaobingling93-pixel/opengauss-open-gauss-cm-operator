@@ -3,8 +3,10 @@ package service
 import (
 	"fmt"
 	"io/ioutil"
+	v12 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -15,6 +17,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 var _ ClusterManagementInterface = &ClusterManagement{}
@@ -24,6 +27,7 @@ type ClusterManagementInterface interface {
 	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 	UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 	MaintainClusterStatus(cluster *gsv1.OpenGaussCluster) error
+	DeleteDataAfterReleaseCluster(gs *gsv1.OpenGaussCluster) error
 }
 
 type ClusterManagement struct {
@@ -55,6 +59,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 	if err := r.ReconcileOpenGaussClusterAndStatus(gs, gsStatus); err != nil {
 		return err
 	}
+
 	isOperator := gs.Spec.OperatorType != ""
 	operatorType := gsv1.ClusterOperatorType(gs.Spec.OperatorType)
 	//设置集群状态
@@ -67,26 +72,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		return nil
 	} else if isOperator && (gs.Status.State == util.ClusterPhaseRunning || gs.Status.State == util.ClusterPhaseReconciling) {
 		gsStatus.State = util.ClusterPhaseUpdating
-		gsmodify := gs.DeepCopy()
 		switch operatorType {
-		case util.ClusterSwitch:
-			//todo 业务逻辑
-			gsmodify.Spec.OperatorType = ""
-
-			if err := r.switchover.Switchover(gs, ""); err != nil {
-				gsmodify.Spec.Switchover.Status = util.Failed
-				gsmodify.Spec.Switchover.Message = err.Error()
-				if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
-					return err
-				}
-			}
-
-			gsmodify.Spec.Switchover.Status = util.Complete
-			gsmodify.Spec.Switchover.SourceMasterPod = gsmodify.Spec.Switchover.TargetMasterPod
-			if err := r.K8sClient.UpdateOpenGaussClusterObject(gsmodify, gs); err != nil {
-				return err
-			}
-			return nil
 		case util.ClusterResourceChange:
 			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
@@ -140,13 +126,16 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			return err
 		}
 
+		// 主从切换
+		if err := r.switchover.Switchover(gs, ""); err != nil {
+			return err
+		}
+
 		if ok && gsClusterState == util.OpenGaussRunningState {
 			if isOperator && gs.Status.State == util.ClusterPhaseUpdating {
 				//更新CRD,去掉gs 标签，update gs
 				gsmodify := gs.DeepCopy()
 				switch operatorType {
-				case util.ClusterSwitch:
-					return nil
 				case util.ClusterResourceChange:
 					isChangeSuccess, err := r.resourceAdjust.ClusterResourceChange(gs)
 					if err != nil {
@@ -188,6 +177,34 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			return err
 		}
 		return nil
+	}
+	return nil
+}
+
+func (r *ClusterManagement) DeleteDataAfterReleaseCluster(gs *gsv1.OpenGaussCluster) error {
+	// add Finalizers
+	if gs.DeletionTimestamp.IsZero() {
+		if !util.ContainsStr(gs.Finalizers, util.FinalizerName) {
+			gs.Finalizers = append(gs.Finalizers, util.FinalizerName)
+			if err := r.K8sClient.Update(gs); err != nil {
+				return err
+			}
+		}
+	} else {
+		// delete data
+		if util.ContainsStr(gs.Finalizers, util.FinalizerName) {
+			if err := r.DeleteGSData(gs); err != nil {
+				return err
+			}
+		}
+		gs.Finalizers = util.RemoveStr(gs.Finalizers, util.FinalizerName)
+		if err := r.K8sClient.Update(gs); err != nil {
+			return err
+		}
+		// delete pv
+		if err := r.DeleteGaussClusterPV(gs); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -705,6 +722,129 @@ func (r *ClusterManagement) FixedNode(gs *gsv1.OpenGaussCluster, pod *v1.Pod) er
 		return err
 	}
 
+	return nil
+}
+
+var wg = sync.WaitGroup{}
+
+func (r *ClusterManagement) DeleteGSData(gs *gsv1.OpenGaussCluster) error {
+	ttl := int32(60)
+	pods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeDB))
+	if err != nil {
+		klog.Errorf("Get db pod list err %s", err)
+		return err
+	}
+	if len(pods) <= 0 {
+		return nil
+	}
+
+	createJob := func(pod v1.Pod) {
+		nodeName := pod.Spec.NodeName
+		if nodeName == "" {
+			klog.Info(fmt.Sprintf("deleteGSDate get pod nodeName is nil"))
+			return
+		}
+		jobName := fmt.Sprintf("%v-%v", pod.Name, "del")
+		job := &v12.Job{
+			ObjectMeta: metaV1.ObjectMeta{
+				Name:      jobName,
+				Namespace: pod.Namespace,
+				Labels:    util.GetJobLabels(gs, jobName),
+			},
+			Spec: v12.JobSpec{
+				TTLSecondsAfterFinished: &ttl,
+				Template: v1.PodTemplateSpec{
+					ObjectMeta: metaV1.ObjectMeta{
+						Labels:    util.GetJobLabels(gs, jobName),
+						Name:      jobName,
+						Namespace: pod.Namespace,
+					},
+					Spec: v1.PodSpec{
+						Affinity: &v1.Affinity{
+							NodeAffinity: &v1.NodeAffinity{
+								RequiredDuringSchedulingIgnoredDuringExecution: &v1.NodeSelector{
+									NodeSelectorTerms: []v1.NodeSelectorTerm{
+										{
+											MatchExpressions: []v1.NodeSelectorRequirement{
+												{
+													Key:      util.HostnameKey,
+													Operator: v1.NodeSelectorOpIn,
+													Values: []string{
+														nodeName,
+													},
+												},
+											},
+										},
+									},
+								},
+							},
+						},
+						Containers: []v1.Container{
+							{
+								Command: []string{"sh", "-c", "rm -rf /data/**"},
+								Image:   util.BusyBox,
+								Name:    jobName,
+								Resources: v1.ResourceRequirements{
+									Limits: map[v1.ResourceName]resource.Quantity{
+										v1.ResourceCPU:    resource.MustParse("100m"),
+										v1.ResourceMemory: resource.MustParse("128Mi"),
+									},
+									Requests: map[v1.ResourceName]resource.Quantity{
+										v1.ResourceCPU:    resource.MustParse("100m"),
+										v1.ResourceMemory: resource.MustParse("128Mi"),
+									},
+								},
+								VolumeMounts: []v1.VolumeMount{
+									{
+										Name:      util.VolumeGaussData,
+										MountPath: "data",
+									},
+								},
+							},
+						},
+						HostNetwork:   true,
+						RestartPolicy: v1.RestartPolicyOnFailure,
+						Volumes: []v1.Volume{
+							{
+								Name: util.VolumeGaussData,
+								VolumeSource: v1.VolumeSource{
+									HostPath: &v1.HostPathVolumeSource{
+										Path: fmt.Sprintf("/data/cmdb/%v", gs.Name),
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		}
+		if err := r.K8sClient.Create(job); err != nil {
+			klog.Errorf("delete gs data error %s", err)
+		}
+	}
+	wg.Add(len(pods))
+	for _, pod := range pods {
+		go createJob(*pod)
+		wg.Done()
+	}
+	wg.Wait()
+	return nil
+}
+
+func (r *ClusterManagement) DeleteGaussClusterPV(gs *gsv1.OpenGaussCluster) error {
+
+	pvList, err := r.K8sClient.GetPvList(SetPvAndPvcLabels(gs))
+	if err != nil {
+		klog.Errorf("Get pv list err %s", err)
+		return err
+	}
+
+	for _, podPV := range pvList {
+		if err := r.K8sClient.DeletePv(podPV.Name, podPV.Namespace); err != nil {
+			klog.Errorf("delete pv list err %s", err)
+			return err
+		}
+	}
 	return nil
 }
 
