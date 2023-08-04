@@ -411,6 +411,7 @@ func (k *K8sClient) GetClusterStateByAllPod(gs *gsv1.OpenGaussCluster) (string, 
 			continue
 		}
 
+		stdout = strings.TrimRight(stdout, "\n")
 		return stdout, nil
 	}
 
