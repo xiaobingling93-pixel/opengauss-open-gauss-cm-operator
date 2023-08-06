@@ -44,7 +44,12 @@ spec:
                 properties:
                   backups:
                     items:
-                      type: string
+                      properties:
+                        podName:
+                          type: string
+                        status:
+                          type: string
+                      type: object
                     type: array
                   cronBackupTime:
                     type: string

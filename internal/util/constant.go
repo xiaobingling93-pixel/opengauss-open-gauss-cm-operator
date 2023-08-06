@@ -70,34 +70,39 @@ const (
 	ExporterPassword       = "Test_123"
 )
 
+// br
+const (
+	MountPathBrData         = "/backup/gauss"
+	CronBackupContainerName = "cron-backup"
+	EnvNameAddress          = "address"
+	EnvNameMode             = "mode"
+	EnvNameBackupFile       = "backupFile"
+	EnvNameBrUsername       = "BrUsername"
+	EnvNameBrPassword       = "BrPassword"
+	BrUsername              = "rep1"
+	BrPassword              = "sdfg.1314"
+	EnvNameTransferUsername = "TransferUsername"
+	EnvNameTransferPassword = "TransferPassword"
+	TransferUsername        = "root"
+	TransferPassword        = "test#123"
+	EnvNameInstanceIp       = "instanceIp"
+)
+
 // backup
 const (
-	BrStageStop               = ""
-	BrStageCreate             = "create"
-	BrStageRunning            = "running"
-	BrStageSucceed            = "succeed"
-	BrStageFailed             = "failed"
-	MountPathBrData           = "/backup/gauss"
-	CronBackupContainerName   = "cron-backup"
+	BackupStageStopJob        = "StopBackupJob"
+	BackupStageStopJobEnd     = "StopJobEnd"
+	BackupStageCreate         = "CreateBackupJob"
+	BackupStageRunning        = "BackupRunning"
+	BackupStageSucceed        = "BackupSucceed"
+	BackupStageFailed         = "BackupFailed"
 	ManualBackupContainerName = "manual-backup"
 	TempBackupPodSuffix       = "-0"
 	BackupRequestCpu          = "1"
 	BackupRequestMem          = "1Gi"
 	BackupLimitCpu            = "4"
 	BackupLimitMem            = "8Gi"
-	EnvNameAddress            = "address"
-	EnvNameMode               = "mode"
-	EnvNameBackupFile         = "backupFile"
 	BackupRestartPolicyNever  = "Never"
-	EnvNameBrUsername         = "BrUsername"
-	EnvNameBrPassword         = "BrPassword"
-	BrUsername                = "rep1"
-	BrPassword                = "sdfg.1314"
-	EnvNameTransferUsername   = "TransferUsername"
-	EnvNameTransferPassword   = "TransferPassword"
-	TransferUsername          = "root"
-	TransferPassword          = "test#123"
-	EnvNameInstanceIp         = "instanceIp"
 	BackoffLimit              = 3
 	PodLogTailLine            = 20
 	BackupSucceedLogSign      = "completed"
@@ -118,8 +123,9 @@ const (
 	RecoveryStageJudgeDnStatus  = "JudgeDnStatus"
 	RecoveryStageSucceed        = "RecoverySucceed"
 	RecoveryStageFailed         = "RecoveryFailed"
-	RecoveryStageStopJob        = "Stop"
-	RecoveryStageStopJobEnd     = "StopEnd"
+	RecoveryStageStopJob        = "StopRecoveryJob"
+	RecoveryStageStopJobEnd     = "StopRecoveryJobEnd"
+	RecoverySucceedLogSign      = "completed"
 )
 
 // delete data

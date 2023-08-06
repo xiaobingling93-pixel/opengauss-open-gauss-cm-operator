@@ -65,7 +65,21 @@ func (r *BackupRecovery) EchoOgcStatus(br *gsv1.OpenGaussBackupRecovery) error {
 	}
 	newModifyGs := nowGs.DeepCopy()
 
-	//todo: 备份回显(待补充)
+	// 备份回显
+	brBackups := br.Spec.Backups
+	ogcBackups := newModifyGs.Spec.BackRecovery.Backups
+	for _, backup := range brBackups {
+		brPodName := backup.PodName
+		brStatus := backup.Status
+		if brPodName == "" || brStatus != util.BackupStageSucceed && brStatus != util.BackupStageFailed {
+			continue
+		}
+		for i, ogcBackup := range ogcBackups {
+			if ogcBackup.PodName == brPodName || ogcBackups[i].Status != brStatus {
+				ogcBackups[i].Status = brStatus
+			}
+		}
+	}
 
 	// 恢复回显
 	brRecoveries := br.Spec.Recoveries
@@ -235,27 +249,37 @@ func (r *BackupRecovery) reconcileManualBackup(gs *gsv1.OpenGaussCluster, br *gs
 
 	for i := 0; i < nodeNum; i++ {
 		backupExist := false
+		ogcStatus := ""
 		for _, ogcBackup := range ogcBackups {
-			podName := string(ogcBackup)
+			podName := ogcBackup.PodName
+			//podName := string(ogcBackup)
 			ordinal, err := util.GetPodOrdinal(podName)
-			if err != nil {
-				return err
+			if err != nil || ordinal == -1 {
+				klog.Error(fmt.Sprintf("%s get backup pod index err", podName))
+				continue
 			}
 			if i == ordinal {
+				if podName != br.Name+"-"+strconv.Itoa(i) {
+					klog.Error(fmt.Sprintf("%s backup pod err", podName))
+					break
+				}
 				backupExist = true
+				ogcStatus = ogcBackup.Status
 			}
 		}
 		nowStatus := modifyBr.Spec.Backups[i].Status
 		if backupExist {
-			// 存在备份命令，下发命令
-			if nowStatus != util.BrStageStop {
+			if ogcStatus == util.BackupStageSucceed || ogcStatus == util.BackupStageFailed {
 				continue
 			}
-			modifyBr.Spec.Backups[i].Status = util.BrStageCreate
+			if nowStatus == util.BackupStageCreate || nowStatus == util.BackupStageRunning {
+				continue
+			}
+			modifyBr.Spec.Backups[i].Status = util.BackupStageCreate
 		} else {
 			// 不存在备份命令，下发
-			if nowStatus != util.BrStageStop {
-				modifyBr.Spec.Backups[i].Status = util.BrStageStop
+			if nowStatus != util.BackupStageStopJob && nowStatus != util.BackupStageStopJobEnd && nowStatus != "" {
+				modifyBr.Spec.Backups[i].Status = util.BackupStageStopJob
 			}
 		}
 	}
@@ -267,15 +291,6 @@ func (r *BackupRecovery) reconcileManualBackup(gs *gsv1.OpenGaussCluster, br *gs
 	}
 
 	return nil
-}
-
-func getBrDataFromBr(brData []gsv1.BrData, podName string) (int, *gsv1.BrData) {
-	for index, data := range brData {
-		if data.PodName == podName {
-			return index, &data
-		}
-	}
-	return -1, nil
 }
 
 func (r *BackupRecovery) newBackupRecoveryObject(gs *gsv1.OpenGaussCluster) *gsv1.OpenGaussBackupRecovery {
@@ -319,7 +334,7 @@ func initRecoveriesData(gs *gsv1.OpenGaussCluster) []gsv1.BrData {
 		if err != nil || ordinal == -1 {
 			continue
 		}
-		data[ordinal].Status = util.BrStageCreate
+		data[ordinal].Status = util.RecoveryStageCloneDn
 		data[ordinal].BackupFile = recovery.BackFileName
 	}
 	return data
@@ -332,11 +347,12 @@ func initBackupsData(gs *gsv1.OpenGaussCluster) []gsv1.BrData {
 		data[i].PodName = getDbPodName(gs.Name, i)
 	}
 	for _, backup := range backups {
-		ordinal, err := util.GetPodOrdinal(string(backup))
+		//ordinal, err := util.GetPodOrdinal(string(backup))
+		ordinal, err := util.GetPodOrdinal(backup.PodName)
 		if err != nil {
 			continue
 		}
-		data[ordinal].Status = util.BrStageCreate
+		data[ordinal].Status = util.BackupStageCreate
 	}
 	return data
 }
@@ -610,16 +626,39 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 	for i, brBackup := range brBackups {
 		brStatus := brBackup.Status
 		// 其他状态 跳过
-		if brStatus == util.BrStageSucceed || brStatus == util.BrStageFailed {
+		if brStatus == util.BackupStageSucceed || brStatus == util.BackupStageFailed || brStatus == util.BackupStageStopJobEnd {
 			continue
 		}
 
+		// create 创建job
+		if brStatus == util.BackupStageCreate {
+			backupJob, err := r.K8sClient.GetJob(brBackup.JobName, br.Namespace)
+			if err != nil {
+				if !errors.IsNotFound(err) {
+					return util.ReturnError("Find backup job error ", err)
+				}
+				// 不存在 create job
+				newBackup := r.newBackupJob(br, brBackup)
+				modifyBr.Spec.Backups[i].JobName = getManualBackupJobName(brBackup.PodName)
+				if err := r.K8sClient.Create(newBackup); err != nil {
+					return util.ReturnError("Create backup job error ", err)
+				}
+			} else {
+				// 创建时存在，先删除，后创建
+				if err := r.K8sClient.DeleteJob(backupJob); err != nil {
+					return util.ReturnError("Delete backup job", err)
+				}
+			}
+			// set status
+			modifyBr.Spec.Backups[i].Status = util.BackupStageRunning
+		}
+
 		// util.BrStageRunning 处理备份结果
-		if brStatus == util.BrStageRunning {
+		if brStatus == util.BackupStageRunning {
 			job, err := r.K8sClient.GetJob(brBackup.JobName, br.Namespace)
 			if err != nil {
 				if errors.IsNotFound(err) {
-					modifyBr.Spec.Backups[i].Status = util.BrStageFailed
+					modifyBr.Spec.Backups[i].Status = util.BackupStageFailed
 					continue
 				} else {
 					return util.ReturnError("Get manual backup job error", err)
@@ -633,35 +672,19 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 			modifyBr.Spec.Backups[i].Status = status
 		}
 
-		// create 创建job
-		if brStatus == util.BrStageCreate {
-			if _, err := r.K8sClient.GetJob(brBackup.JobName, br.Namespace); err != nil {
-				if !errors.IsNotFound(err) {
-					return err
-				}
-				// 不存在 create job
-				newBackup := r.newBackupJob(br, brBackup)
-				modifyBr.Spec.Backups[i].JobName = getManualBackupJobName(brBackup.PodName)
-				if err := r.K8sClient.Create(newBackup); err != nil {
-					return err
-				}
-			}
-			// set status
-			modifyBr.Spec.Backups[i].Status = util.BrStageRunning
-		}
-
 		// "" 删除备份 job，去除其他字段
-		if brStatus == util.BrStageStop {
+		if brStatus == util.BackupStageStopJob {
 			job, err := r.K8sClient.GetJob(getManualBackupJobName(brBackup.PodName), br.Namespace)
 			if err != nil {
 				if errors.IsNotFound(err) {
 					continue
 				}
-				return err
+				return util.ReturnError("Get manual backup job error", err)
 			}
 			if err := r.K8sClient.DeleteJob(job); err != nil {
-				return err
+				return util.ReturnError("Delete backup job", err)
 			}
+			modifyBr.Spec.Backups[i].Status = util.BackupStageStopJobEnd
 		}
 	}
 
@@ -692,17 +715,17 @@ func (r *BackupRecovery) dealManualBackupStatus(job *v1.Job) (string, error) {
 				return "", err
 			}
 			if strings.Contains(backupLog, util.BackupSucceedLogSign) {
-				return util.BrStageSucceed, nil
+				return util.BackupStageSucceed, nil
 			} else {
-				return util.BrStageFailed, nil
+				return util.BackupStageFailed, nil
 			}
 		}
 
 	}
 	if failed == 1 {
-		return util.BrStageFailed, nil
+		return util.BackupStageFailed, nil
 	}
-	return util.BrStageRunning, nil
+	return util.BackupStageRunning, nil
 }
 
 func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
@@ -855,7 +878,7 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 						klog.Error(fmt.Sprintf("%s Get recovery pod log failed in the %s stage", brRecovery.PodName, util.RecoveryStageReadLog))
 						continue
 					}
-					if strings.Contains(backupLog, util.BackupSucceedLogSign) {
+					if strings.Contains(backupLog, util.RecoverySucceedLogSign) {
 						modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageStartDn
 					} else {
 						klog.Error(fmt.Sprintf("%s Read recovery log failed in the %s stage", brRecovery.PodName, util.RecoveryStageReadLog))

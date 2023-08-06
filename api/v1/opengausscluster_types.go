@@ -93,11 +93,16 @@ type SwitchoverMessage struct {
 type BackRecoverySpec struct {
 	Transfer       Transfer       `json:"transfer,omitempty"`
 	CronBackupTime string         `json:"cronBackupTime,omitempty"`
-	Backups        []PodName      `json:"backups,omitempty"`
+	Backups        []BackupSpec   `json:"backups,omitempty"`
 	Recoveries     []RecoverySpec `json:"recoveries,omitempty"`
 }
 
-type PodName string
+//type PodName string
+
+type BackupSpec struct {
+	PodName string `json:"podName,omitempty"`
+	Status  string `json:"status,omitempty"`
+}
 
 type RecoverySpec struct {
 	PodName      string `json:"podName,omitempty"`

@@ -85,13 +85,6 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 				return err
 			}
 			return nil
-		//case util.ClusterDrainPod:
-		//	//todo
-		//
-		//	if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-		//		return err
-		//	}
-		//	return nil
 		default:
 			klog.Info("OperatorType %s Match failure ", operatorType)
 			return nil
@@ -110,6 +103,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		if err := r.initMsg(gs); err != nil {
 			return err
 		}
+
 		// 备份、恢复、定时备份
 		if err := r.backupRecovery.ReconcileBackupRecovery(gs); err != nil {
 			return err
