@@ -92,6 +92,6 @@ func (im *InstanceMigration) ReconcileInstanceMigration(gs *gsv1.OpenGaussCluste
 	return nil
 }
 
-func isEqualInstanceMigration(old gsv1.InstanceMigrationTemplate, new gsv1.InstanceMigrationTemplate) bool {
+func isEqualInstanceMigration(old gsv1.InstanceMigrationSpec, new gsv1.InstanceMigrationSpec) bool {
 	return old.Status == new.Status && old.Message == new.Message
 }

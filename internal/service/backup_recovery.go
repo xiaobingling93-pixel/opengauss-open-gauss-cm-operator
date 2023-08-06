@@ -13,6 +13,7 @@ import (
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
 	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -48,6 +49,45 @@ func (r *BackupRecovery) ReconcileBrBackupRecovery(br *gsv1.OpenGaussBackupRecov
 		return err
 	}
 
+	// 回显状态到ogc
+	if err := r.EchoOgcStatus(br); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *BackupRecovery) EchoOgcStatus(br *gsv1.OpenGaussBackupRecovery) error {
+
+	nowGs, err := r.K8sClient.GetOpenGaussCluster(util.GetNamespacedName(br.Namespace, br.Name))
+	if err != nil {
+		return util.ReturnError("Failed to get ogc", err)
+	}
+	newModifyGs := nowGs.DeepCopy()
+
+	//todo: 备份回显(待补充)
+
+	// 恢复回显
+	brRecoveries := br.Spec.Recoveries
+	ogcRecoveries := newModifyGs.Spec.BackRecovery.Recoveries
+	for _, recovery := range brRecoveries {
+		brPodName := recovery.PodName
+		brStatus := recovery.Status
+		if brPodName == "" || (brStatus != util.RecoveryStageSucceed && brStatus != util.RecoveryStageFailed) {
+			continue
+		}
+		for j, ogcRecovery := range ogcRecoveries {
+			if ogcRecovery.PodName == brPodName && ogcRecoveries[j].Status != brStatus {
+				ogcRecoveries[j].Status = brStatus
+			}
+		}
+	}
+
+	if !reflect.DeepEqual(nowGs, newModifyGs) {
+		if err := r.K8sClient.UpdateOpenGaussClusterObject(newModifyGs, nowGs); err != nil {
+			klog.Error(err)
+		}
+	}
 	return nil
 }
 
@@ -95,7 +135,6 @@ func (r *BackupRecovery) ReconcileBackupRecovery(gs *gsv1.OpenGaussCluster) erro
 func (r *BackupRecovery) reconcileManualRecovery(gs *gsv1.OpenGaussCluster, br *gsv1.OpenGaussBackupRecovery) error {
 	ogcRecoveries := gs.Spec.BackRecovery.Recoveries
 	nodeNum := int(*gs.Spec.DataNodeNum)
-
 	modifyBr := br.DeepCopy()
 
 	// 节点扩缩容适配
@@ -114,36 +153,54 @@ func (r *BackupRecovery) reconcileManualRecovery(gs *gsv1.OpenGaussCluster, br *
 	}
 
 	for i := 0; i < nodeNum; i++ {
-		recoveryExist := false
+		// 获取-i节点是恢复声明
+		ogcRecoveryStatus := ""
 		backupFile := ""
+		recoveryExist := false
 		for _, ogcRecovery := range ogcRecoveries {
+			// 没有恢复声明，跳过
 			if ogcRecovery.PodName == "" {
 				continue
 			}
+			// 获取i节点信息
 			ordinal, err := util.GetPodOrdinal(ogcRecovery.PodName)
-			if err != nil {
-				return err
-			}
-			if i == ordinal {
-				recoveryExist = true
-				backupFile = ogcRecovery.BackFileName
-			}
-		}
-		nowStatus := modifyBr.Spec.Recoveries[i].Status
-		if recoveryExist {
-			// 存在恢复命令，下发命令
-			if nowStatus != util.BrStageStop {
+			if err != nil || ordinal == -1 {
+				klog.Error(fmt.Sprintf("%s get pod ordinal err", ogcRecovery.PodName), err)
 				continue
 			}
-			modifyBr.Spec.Recoveries[i].Status = util.BrStageCreate
+			if i == ordinal {
+				if ogcRecovery.PodName != br.Name+"-"+strconv.Itoa(i) {
+					klog.Error(fmt.Sprintf("%s recovery pod err", ogcRecovery.PodName))
+					break
+				}
+				// 信息校对通过
+				ogcRecoveryStatus = ogcRecovery.Status
+				backupFile = ogcRecovery.BackFileName
+				recoveryExist = true
+
+			}
+		}
+
+		nowStatus := modifyBr.Spec.Recoveries[i].Status
+		if recoveryExist {
+			// status != "" 不处理
+			if ogcRecoveryStatus == util.RecoveryStageSucceed || ogcRecoveryStatus == util.RecoveryStageFailed {
+				continue
+			}
+			if nowStatus != util.RecoveryStageSucceed && nowStatus != util.RecoveryStageFailed && nowStatus != "" {
+				continue
+			}
+			// 开始恢复命令
+			modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageCloneDn
 			modifyBr.Spec.Recoveries[i].BackupFile = backupFile
 		} else {
-			// 不存在恢复命令，下发
-			if nowStatus != util.BrStageStop {
-				modifyBr.Spec.Recoveries[i].Status = util.BrStageStop
+			// 取消恢复
+			if nowStatus != util.RecoveryStageStopJob && nowStatus != util.RecoveryStageStopJobEnd && nowStatus != "" {
+				modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageStopJob
 				modifyBr.Spec.Recoveries[i].BackupFile = ""
 			}
 		}
+
 	}
 
 	if !reflect.DeepEqual(modifyBr, br) {
@@ -557,7 +614,7 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 			continue
 		}
 
-		//todo: util.BrStageRunning 处理备份结果
+		// util.BrStageRunning 处理备份结果
 		if brStatus == util.BrStageRunning {
 			job, err := r.K8sClient.GetJob(brBackup.JobName, br.Namespace)
 			if err != nil {
@@ -608,10 +665,11 @@ func (r *BackupRecovery) reconcileBrManualBackup(br *gsv1.OpenGaussBackupRecover
 		}
 	}
 
-	if err := r.K8sClient.UpdateOpenGaussBackupRecoveryObject(modifyBr, br); err != nil {
-		return err
+	if !reflect.DeepEqual(modifyBr, br) {
+		if err := r.K8sClient.UpdateOpenGaussBackupRecoveryObject(modifyBr, br); err != nil {
+			return err
+		}
 	}
-
 	return nil
 }
 
@@ -720,111 +778,147 @@ func (r *BackupRecovery) reconcileBrManualRecovery(br *gsv1.OpenGaussBackupRecov
 	for i, brRecovery := range brRecoveries {
 		brStatus := brRecovery.Status
 		// 其他状态 跳过
-		if brStatus == util.BrStageSucceed || brStatus == util.BrStageFailed {
+		if brStatus == util.RecoveryStageSucceed || brStatus == util.RecoveryStageFailed ||
+			brStatus == util.RecoveryStageStopJobEnd {
 			continue
 		}
 
-		if brStatus == util.BrStageRunning {
-			job, err := r.K8sClient.GetJob(brRecovery.JobName, br.Namespace)
-			if err != nil {
-				if errors.IsNotFound(err) {
-					modifyBr.Spec.Recoveries[i].Status = util.BrStageFailed
-					continue
-				} else {
-					return err
-				}
-			}
-			succeeded := int(job.Status.Succeeded)
-			failed := int(job.Status.Failed)
-			if succeeded == 1 {
-				// 获取数据节点nodeId
-				nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandGetDataNodeId), brRecovery.PodName), brRecovery.PodName)
-				if err != nil {
-					return err
-				}
-				nodeId = strings.Replace(nodeId, "\n", "", -1)
-				// 启动数据节点
-				startLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandStartDn), nodeId), brRecovery.PodName)
-				klog.Info(startLog)
-				if err != nil {
-					return err
-				}
-				// 修改恢复状态
-				modifyBr.Spec.Recoveries[i].Status = util.BrStageSucceed
-				//// 删除目录防止健康健康探针 /prohibition
-				//if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandRmProhibition), brRecovery.PodName); err != nil {
-				//	if !strings.Contains(err.Error(), "File exists") {
-				//		return err
-				//	}
-				//}
-			}
-			if failed == 1 {
-				modifyBr.Spec.Recoveries[i].Status = util.BrStageFailed
-				// 删除目录防止健康健康探针 /prohibition
-				if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandRmProhibition), brRecovery.PodName); err != nil {
-					if !strings.Contains(err.Error(), "File exists") {
-						return err
-					}
-				}
-			}
-
-		}
-
-		// create 创建job
-		if brStatus == util.BrStageCreate {
-			//// 创建目录防止健康健康探针
-			//if _, err := r.K8sClient.ExecCommand(br.Namespace, util.Command(util.CommandMkdirProhibition), brRecovery.PodName); err != nil {
-			//	if !strings.Contains(err.Error(), "File exists") {
-			//		return err
-			//	}
-			//}
+		// 第一步 停止DN
+		if brStatus == util.RecoveryStageCloneDn {
 			// 获取数据节点nodeId
 			nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandGetDataNodeId), brRecovery.PodName), brRecovery.PodName)
 			if err != nil {
-				return err
+				return util.ReturnError(fmt.Sprintf("Failed to get id in the %s stage", util.RecoveryStageCloneDn), err)
 			}
 			nodeId = strings.Replace(nodeId, "\n", "", -1)
 
 			// 停止数据节点
-			stopLog, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandStopDn), nodeId), brRecovery.PodName)
-			klog.Info(stopLog)
+			_, err = r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandStopDn), nodeId), brRecovery.PodName)
 			if err != nil {
-				return err
+				return util.ReturnError(fmt.Sprintf("Failed to stop dn in the %s stage", util.RecoveryStageCloneDn), err)
 			}
 
-			// 创建恢复任务
-			if _, err := r.K8sClient.GetJob(brRecovery.JobName, br.Namespace); err != nil {
+			modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageCreateJob
+		}
+
+		// 第二步 创建恢复任务
+		if brStatus == util.RecoveryStageCreateJob {
+			job, err := r.K8sClient.GetJob(brRecovery.JobName, br.Namespace)
+			if err != nil {
 				if !errors.IsNotFound(err) {
-					return err
+					return util.ReturnError(fmt.Sprintf("Get recovery job failed in the %s stage", util.RecoveryStageCreateJob), err)
 				}
 				// 不存在 create job
 				newRecovery := r.newRecoveryJob(br, brRecovery)
 				modifyBr.Spec.Recoveries[i].JobName = getManualRecoveryJobName(brRecovery.PodName)
 				if err := r.K8sClient.Create(newRecovery); err != nil {
-					return err
+					return util.ReturnError(fmt.Sprintf("Create recovery job failed in the %s stage", util.RecoveryStageCreateJob), err)
 				}
+			} else {
+				// 存在job需要先删除，后创建
+				if err := r.K8sClient.DeleteJob(job); err != nil {
+					return util.ReturnError(fmt.Sprintf("Delete recovery job failed in the %s stage", util.RecoveryStageCreateJob), err)
+				}
+				return nil
 			}
-			// set status
-			modifyBr.Spec.Recoveries[i].Status = util.BrStageRunning
+			modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageReadLog
 		}
 
-		// "" 删除备份 job，去除其他字段
-		if brStatus == util.BrStageStop {
+		// 第三步 检查恢复日志
+		if brStatus == util.RecoveryStageReadLog {
+			job, err := r.K8sClient.GetJob(brRecovery.JobName, br.Namespace)
+			if err != nil {
+				if errors.IsNotFound(err) {
+					modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageFailed
+					klog.Error(fmt.Sprintf("%s Get recovery job failed in the %s stage", brRecovery.PodName, util.RecoveryStageReadLog))
+					continue
+				} else {
+					return util.ReturnError(fmt.Sprintf("Get recovery job failed in the %s stage", util.RecoveryStageReadLog), err)
+				}
+			}
+			succeeded := int(job.Status.Succeeded)
+			failed := int(job.Status.Failed)
+			if succeeded == 1 {
+				recoveryPodList, err := r.K8sClient.GetPodList(job.Namespace, job.Spec.Selector.MatchLabels)
+				if err != nil {
+					modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageFailed
+					klog.Error(fmt.Sprintf("%s Get recovery pod list failed in the %s stage", brRecovery.PodName, util.RecoveryStageReadLog))
+					continue
+				}
+				for _, pod := range recoveryPodList {
+					podPhase := pod.Status.Phase
+					if podPhase != util.JobPodCompletedStatus {
+						continue
+					}
+					backupLog, err := r.K8sClient.GetPodLog(pod.Namespace, pod.Name)
+					if err != nil {
+						klog.Error(fmt.Sprintf("%s Get recovery pod log failed in the %s stage", brRecovery.PodName, util.RecoveryStageReadLog))
+						continue
+					}
+					if strings.Contains(backupLog, util.BackupSucceedLogSign) {
+						modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageStartDn
+					} else {
+						klog.Error(fmt.Sprintf("%s Read recovery log failed in the %s stage", brRecovery.PodName, util.RecoveryStageReadLog))
+						modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageFailed
+					}
+				}
+			}
+			if failed == 1 {
+				klog.Error(fmt.Printf("%s recovery job failed", brRecovery.PodName))
+				modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageFailed
+			}
+		}
 
+		// 第四步 启动DN
+		if brStatus == util.RecoveryStageStartDn {
+			// 获取数据节点nodeId
+			nodeId, err := r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandGetDataNodeId), brRecovery.PodName), brRecovery.PodName)
+			if err != nil {
+				return util.ReturnError(fmt.Sprintf("Get node id failed in the %s stage", util.RecoveryStageStartDn), err)
+			}
+			nodeId = strings.Replace(nodeId, "\n", "", -1)
+
+			// 启动数据节点
+			go func() {
+				_, err = r.K8sClient.ExecCommand(br.Namespace, util.ReplaceData(util.Command(util.CommandStartDn), nodeId), brRecovery.PodName)
+				if err != nil {
+					klog.Error(fmt.Sprintf("%s Failed to start dn in the %s stage", brRecovery.PodName, util.RecoveryStageStartDn), err)
+				}
+			}()
+
+			modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageJudgeDnStatus
+		}
+
+		// 第五步 判断dn是否正常启动
+		if brStatus == util.RecoveryStageJudgeDnStatus {
+			commandGetDnStatus := util.ReplaceData(util.Command(util.CommandGetInstanceStatus), brRecovery.PodName)
+			executeInstanceState, err := r.K8sClient.ExecCommand(br.Namespace, commandGetDnStatus, brRecovery.PodName)
+			if err != nil || strings.Replace(executeInstanceState, "\n", "", -1) != util.DnStateNormal {
+				klog.Error(fmt.Sprintf("%s dn status error in the %s stage", brRecovery.PodName, util.RecoveryStageJudgeDnStatus), err)
+			} else {
+				modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageSucceed
+			}
+		}
+
+		// 停止恢复 job
+		if brStatus == util.RecoveryStageStopJob {
 			job, err := r.K8sClient.GetJob(getManualRecoveryJobName(brRecovery.PodName), br.Namespace)
 			if err != nil && !errors.IsNotFound(err) {
-				return err
+				return util.ReturnError(fmt.Sprintf("Get recovery job in the %s stage", util.RecoveryStageStopJob), err)
 			}
 			if !errors.IsNotFound(err) {
 				if err := r.K8sClient.DeleteJob(job); err != nil {
-					return err
+					return util.ReturnError(fmt.Sprintf("Delete recovery job in the %s stage", util.RecoveryStageStopJob), err)
 				}
 			}
+			modifyBr.Spec.Recoveries[i].Status = util.RecoveryStageStopJobEnd
 		}
-	}
 
-	if err := r.K8sClient.UpdateOpenGaussBackupRecoveryObject(modifyBr, br); err != nil {
-		return err
+	}
+	if !reflect.DeepEqual(modifyBr, br) {
+		if err := r.K8sClient.UpdateOpenGaussBackupRecoveryObject(modifyBr, br); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -849,6 +943,6 @@ func equalsTransfer(gsTransfer gsv1.Transfer, brTransfer gsv1.Transfer) bool {
 	return true
 }
 
-func isEmpty(backRecovery gsv1.BackRecoveryTemplate) bool {
-	return reflect.DeepEqual(backRecovery, gsv1.BackRecoveryTemplate{})
+func isEmpty(backRecovery gsv1.BackRecoverySpec) bool {
+	return reflect.DeepEqual(backRecovery, gsv1.BackRecoverySpec{})
 }

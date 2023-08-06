@@ -93,8 +93,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		//	}
 		//	return nil
 		default:
-			//todo
-
+			klog.Info("OperatorType %s Match failure ", operatorType)
 			return nil
 		}
 	} else if gs.Status.State != util.ClusterPhaseNone {

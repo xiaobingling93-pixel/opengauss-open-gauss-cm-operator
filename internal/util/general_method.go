@@ -41,7 +41,7 @@ func SetOneEnv(key string, value string) v1.EnvVar {
 	}
 }
 
-func GetNamespacedName(name string, namespace string) types.NamespacedName {
+func GetNamespacedName(namespace, name string) types.NamespacedName {
 	return types.NamespacedName{
 		Namespace: namespace,
 		Name:      name,

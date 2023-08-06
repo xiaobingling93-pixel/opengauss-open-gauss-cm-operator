@@ -70,43 +70,56 @@ const (
 	ExporterPassword       = "Test_123"
 )
 
-// backup recovery
+// backup
 const (
-	BrStageStop                 = ""
-	BrStageCreate               = "create"
-	BrStageRunning              = "running"
-	BrStageSucceed              = "succeed"
-	BrStageFailed               = "failed"
-	MountPathBrData             = "/backup/gauss"
-	CronBackupContainerName     = "cron-backup"
-	ManualBackupContainerName   = "manual-backup"
+	BrStageStop               = ""
+	BrStageCreate             = "create"
+	BrStageRunning            = "running"
+	BrStageSucceed            = "succeed"
+	BrStageFailed             = "failed"
+	MountPathBrData           = "/backup/gauss"
+	CronBackupContainerName   = "cron-backup"
+	ManualBackupContainerName = "manual-backup"
+	TempBackupPodSuffix       = "-0"
+	BackupRequestCpu          = "1"
+	BackupRequestMem          = "1Gi"
+	BackupLimitCpu            = "4"
+	BackupLimitMem            = "8Gi"
+	EnvNameAddress            = "address"
+	EnvNameMode               = "mode"
+	EnvNameBackupFile         = "backupFile"
+	BackupRestartPolicyNever  = "Never"
+	EnvNameBrUsername         = "BrUsername"
+	EnvNameBrPassword         = "BrPassword"
+	BrUsername                = "rep1"
+	BrPassword                = "sdfg.1314"
+	EnvNameTransferUsername   = "TransferUsername"
+	EnvNameTransferPassword   = "TransferPassword"
+	TransferUsername          = "root"
+	TransferPassword          = "test#123"
+	EnvNameInstanceIp         = "instanceIp"
+	BackoffLimit              = 3
+	PodLogTailLine            = 20
+	BackupSucceedLogSign      = "completed"
+	JobPodCompletedStatus     = "Succeeded"
+)
+
+// recovery
+const (
 	ManualRecoveryContainerName = "manual-recovery"
-	TempBackupPodSuffix         = "-0"
-	BackupRequestCpu            = "1"
-	BackupRequestMem            = "1Gi"
-	BackupLimitCpu              = "4"
-	BackupLimitMem              = "8Gi"
 	RecoveryRequestCpu          = "1"
 	RecoveryRequestMem          = "1Gi"
 	RecoveryLimitCpu            = "4"
 	RecoveryLimitMem            = "8Gi"
-	EnvNameAddress              = "address"
-	EnvNameMode                 = "mode"
-	EnvNameBackupFile           = "backupFile"
-	BackupRestartPolicyNever    = "Never"
-	EnvNameBrUsername           = "BrUsername"
-	EnvNameBrPassword           = "BrPassword"
-	BrUsername                  = "rep1"
-	BrPassword                  = "sdfg.1314"
-	EnvNameTransferUsername     = "TransferUsername"
-	EnvNameTransferPassword     = "TransferPassword"
-	TransferUsername            = "root"
-	TransferPassword            = "test#123"
-	EnvNameInstanceIp           = "instanceIp"
-	BackoffLimit                = 3
-	PodLogTailLine              = 20
-	BackupSucceedLogSign        = "completed"
-	JobPodCompletedStatus       = "Succeeded"
+	RecoveryStageCloneDn        = "CloneDn"
+	RecoveryStageCreateJob      = "CreateRecoveryJob"
+	RecoveryStageReadLog        = "ReadRecoveryLog"
+	RecoveryStageStartDn        = "StartDn"
+	RecoveryStageJudgeDnStatus  = "JudgeDnStatus"
+	RecoveryStageSucceed        = "RecoverySucceed"
+	RecoveryStageFailed         = "RecoveryFailed"
+	RecoveryStageStopJob        = "Stop"
+	RecoveryStageStopJobEnd     = "StopEnd"
 )
 
 // delete data

@@ -2,7 +2,6 @@ package service
 
 import (
 	"github.com/pkg/errors"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
@@ -95,11 +94,7 @@ func (s *StandbyReconstruct) execStandbyReconstruct(gs *gsv1.OpenGaussCluster, p
 	} else {
 		standbyReconstructStatus = util.SrStageSucceed
 	}
-	namespacedName := types.NamespacedName{
-		Namespace: gs.Namespace,
-		Name:      gs.Name,
-	}
-	newGs, err := s.K8sClient.GetOpenGaussCluster(namespacedName)
+	newGs, err := s.K8sClient.GetOpenGaussCluster(util.GetNamespacedName(gs.Namespace, gs.Name))
 	if err != nil {
 		klog.Error(err)
 		return
@@ -150,6 +145,6 @@ func (s *StandbyReconstruct) judgeNormalStateWithInstance(instance string, names
 	return nil
 }
 
-func isEqualStandbyReconstruct(old gsv1.StandbyReconstructTemplate, new gsv1.StandbyReconstructTemplate) bool {
+func isEqualStandbyReconstruct(old gsv1.StandbyReconstructSpec, new gsv1.StandbyReconstructSpec) bool {
 	return old.Status == new.Status && old.Message == new.Message
 }

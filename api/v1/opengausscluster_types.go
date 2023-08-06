@@ -47,20 +47,20 @@ type OpenGaussClusterSpec struct {
 	//#暴露端口,overlay模式下指的是起始端口
 	Ports *int32 `json:"ports,omitempty"`
 	// 备份恢复
-	BackRecovery BackRecoveryTemplate `json:"backRecovery,omitempty"`
+	BackRecovery BackRecoverySpec `json:"backRecovery,omitempty"`
 	// switchover message
 	Switchover SwitchoverMessage `json:"switchover,omitempty"`
 	// 备机重建
-	StandbyReconstruct StandbyReconstructTemplate `json:"standbyReconstruct,omitempty"`
+	StandbyReconstruct StandbyReconstructSpec `json:"standbyReconstruct,omitempty"`
 	// 初始化(gauss账号密码、权限设置)
 	IsInit bool `json:"isInit,omitempty"`
 	// 集群操作类型
 	OperatorType string `json:"operatorType,omitempty"`
 	// 节点迁移
-	InstanceMigration InstanceMigrationTemplate `json:"instanceMigration,omitempty"`
+	InstanceMigration InstanceMigrationSpec `json:"instanceMigration,omitempty"`
 }
 
-type InstanceMigrationTemplate struct {
+type InstanceMigrationSpec struct {
 	// 迁移节点
 	Instance string `json:"instance,omitempty"`
 	// create running succeed failed
@@ -70,7 +70,7 @@ type InstanceMigrationTemplate struct {
 
 type ClusterOperatorType string
 
-type StandbyReconstructTemplate struct {
+type StandbyReconstructSpec struct {
 	ExecuteInstance string `json:"executeInstance,omitempty"`
 	ProblemInstance string `json:"problemInstance,omitempty"`
 	// create running succeed failed
@@ -90,18 +90,19 @@ type SwitchoverMessage struct {
 	Status          string `json:"status,omitempty"`
 }
 
-type BackRecoveryTemplate struct {
+type BackRecoverySpec struct {
 	Transfer       Transfer       `json:"transfer,omitempty"`
 	CronBackupTime string         `json:"cronBackupTime,omitempty"`
 	Backups        []PodName      `json:"backups,omitempty"`
-	Recoveries     []RecoveryData `json:"recoveries,omitempty"`
+	Recoveries     []RecoverySpec `json:"recoveries,omitempty"`
 }
 
 type PodName string
 
-type RecoveryData struct {
+type RecoverySpec struct {
 	PodName      string `json:"podName,omitempty"`
 	BackFileName string `json:"backFileName,omitempty"`
+	Status       string `json:"status,omitempty"`
 }
 
 type Transfer struct {
