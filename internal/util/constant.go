@@ -92,7 +92,7 @@ const (
 const (
 	BackupStageStopJob        = "StopBackupJob"
 	BackupStageStopJobEnd     = "StopJobEnd"
-	BackupStageCreate         = "CreateBackupJob"
+	BackupStageCreate         = "Create"
 	BackupStageRunning        = "BackupRunning"
 	BackupStageSucceed        = "BackupSucceed"
 	BackupStageFailed         = "BackupFailed"
@@ -116,7 +116,7 @@ const (
 	RecoveryRequestMem          = "1Gi"
 	RecoveryLimitCpu            = "4"
 	RecoveryLimitMem            = "8Gi"
-	RecoveryStageCloneDn        = "CloneDn"
+	RecoveryStageCloneDn        = "Create"
 	RecoveryStageCreateJob      = "CreateRecoveryJob"
 	RecoveryStageReadLog        = "ReadRecoveryLog"
 	RecoveryStageStartDn        = "StartDn"

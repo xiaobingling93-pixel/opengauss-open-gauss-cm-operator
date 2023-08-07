@@ -14,8 +14,11 @@ const GaussDbCommand = "> echo -e \"omm soft nofile 640000\\n omm hard nofile 64
 // init 创建账号密码、权限授权
 const GetInitCommand = "su - omm -c \"" +
 	"gs_guc reload -N all -I all -h 'host all all 0.0.0.0/0 sha256';" +
+	"gs_guc reload -N all -I all -h 'host all all ::/0 sha256';" +
 	"gs_guc reload -N all -I all -h 'host replication all 0.0.0.0/0 sha256';" +
-	"gsql -d postgres -p 5432 -c \\\"   create user rep1 with sysadmin replication identified by 'sdfg.1314';   create user monitor with sysadmin replication identified by 'Test_123';\\\";" +
+	"gsql -d postgres -p 5432 -c \\\"   " +
+	"create user rep1 with sysadmin replication identified by 'sdfg.1314';   " +
+	"create user monitor with sysadmin replication identified by 'Test_123';   \\\";" +
 	"\""
 
 // 创建 防止健康探针的目录 /prohibition
