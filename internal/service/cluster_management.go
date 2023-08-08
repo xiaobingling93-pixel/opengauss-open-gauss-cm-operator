@@ -112,10 +112,6 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
 		if ok && gsClusterState == util.OpenGaussRunningState {
 			gsStatus.State = util.ClusterPhaseRunning
-			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-				return err
-			}
-			return nil
 		} else {
 			gsStatus.State = gs.Status.State
 			if gs.Status.State == util.ClusterPhaseRunning {
