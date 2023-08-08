@@ -122,9 +122,13 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 				gsStatus.State = util.ClusterPhaseReconciling
 				//10s 增加1次 reconcile
 				r.UpdateOpenGaussClusterStatus(gs, gsStatus)
-				return err
+				return util.ReturnError("集群处于更新中，请等待... ...",nil)
 			}
 		}
+		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+			return err
+		}
+		return nil
 	}
 	return nil
 }
