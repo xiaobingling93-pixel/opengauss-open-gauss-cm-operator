@@ -5,6 +5,7 @@ import (
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
+	"reflect"
 )
 
 var _ InstanceMigrationInterface = &InstanceMigration{}
@@ -31,14 +32,6 @@ func (im *InstanceMigration) ReconcileInstanceMigration(gs *gsv1.OpenGaussCluste
 		return nil
 	}
 	modifyGs := gs.DeepCopy()
-	// update with instance migration
-	defer func() {
-		if !isEqualInstanceMigration(gs.Spec.InstanceMigration, modifyGs.Spec.InstanceMigration) {
-			if err := im.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
-				klog.Error(util.ReturnError("Migration instance update gs error:", err))
-			}
-		}
-	}()
 
 	if imStatus == util.ImStageCreate {
 		// Check the name format
@@ -89,9 +82,12 @@ func (im *InstanceMigration) ReconcileInstanceMigration(gs *gsv1.OpenGaussCluste
 
 	}
 
-	return nil
-}
+	// update with instance migration
+	if !reflect.DeepEqual(gs.Spec.InstanceMigration, modifyGs.Spec.InstanceMigration) {
+		if err := im.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+			klog.Error(util.ReturnError("Migration instance update gs error:", err))
+		}
+	}
 
-func isEqualInstanceMigration(old gsv1.InstanceMigrationSpec, new gsv1.InstanceMigrationSpec) bool {
-	return old.Status == new.Status && old.Message == new.Message
+	return nil
 }

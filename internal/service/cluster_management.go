@@ -15,6 +15,7 @@ import (
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
 	"path"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -118,12 +119,13 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 				gsStatus.State = util.ClusterPhaseReconciling
 				//10s 增加1次 reconcile
 				r.UpdateOpenGaussClusterStatus(gs, gsStatus)
-				return util.ReturnError("集群处于更新中，请等待... ...",nil)
+				return util.ReturnError("集群处于更新中，请等待... ...", nil)
 			}
 			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 				return err
 			}
 		}
+
 		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 			return err
 		}
@@ -1626,7 +1628,7 @@ func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussClust
 	recordPodIp(gs, gsStatus)
 
 	// 判断数据是否有变动
-	if isConsistentStatus(gs, gsStatus) {
+	if reflect.DeepEqual(gs.Status, *gsStatus) {
 		return nil
 	}
 	gs.Status = *gsStatus
@@ -1635,32 +1637,4 @@ func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussClust
 	}
 
 	return nil
-}
-
-func isConsistentStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) bool {
-
-	if gs.Status.State != gsStatus.State ||
-		gs.Status.Replicas == gsStatus.Replicas ||
-		gs.Status.CurrentReplicas == gsStatus.CurrentReplicas ||
-		gs.Status.CurrentCmsReplicas == gsStatus.CurrentCmsReplicas ||
-		len(gs.Status.Conditions) == len(gsStatus.Conditions) {
-		return false
-	}
-	for i, condition := range gs.Status.Conditions {
-		newCondition := gsStatus.Conditions[i]
-		if condition.Phase != newCondition.Phase ||
-			condition.NodeIp != newCondition.NodeIp ||
-			condition.NodeName != newCondition.NodeName ||
-			condition.Message != newCondition.Message ||
-			len(condition.Ips) != len(newCondition.Ips) {
-			return false
-		}
-		for j, ip := range condition.Ips {
-			if ip != newCondition.Ips[j] {
-				return false
-			}
-		}
-	}
-
-	return true
 }

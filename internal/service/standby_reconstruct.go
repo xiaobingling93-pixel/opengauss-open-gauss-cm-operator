@@ -6,6 +6,7 @@ import (
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -33,15 +34,6 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 		sr.Status == "" || sr.Status == util.SrStageFailed || sr.Status == util.SrStageSucceed {
 		return nil
 	}
-
-	defer func() {
-		// update StandbyReconstruct
-		if !isEqualStandbyReconstruct(gs.Spec.StandbyReconstruct, modifyGs.Spec.StandbyReconstruct) {
-			if err := s.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
-				klog.Error(err)
-			}
-		}
-	}()
 
 	if sr.Status == util.SrStageCreate {
 
@@ -80,6 +72,12 @@ func (s *StandbyReconstruct) ReconcileStandbyReconstruct(gs *gsv1.OpenGaussClust
 		delete(modifyGs.Annotations, util.SrAnnotationStartTimeKey)
 		modifyGs.Spec.StandbyReconstruct.Status = util.SrStageFailed
 		modifyGs.Spec.StandbyReconstruct.Message = "Time Out " + startTimeStr
+	}
+	// update StandbyReconstruct
+	if !reflect.DeepEqual(gs.Spec.StandbyReconstruct, modifyGs.Spec.StandbyReconstruct) {
+		if err := s.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+			klog.Error(err)
+		}
 	}
 	return nil
 }
@@ -143,8 +141,4 @@ func (s *StandbyReconstruct) judgeNormalStateWithInstance(instance string, names
 		return util.ReturnError("Execute Instance DnState Not Normal :", errors.New(executeInstanceState))
 	}
 	return nil
-}
-
-func isEqualStandbyReconstruct(old gsv1.StandbyReconstructSpec, new gsv1.StandbyReconstructSpec) bool {
-	return old.Status == new.Status && old.Message == new.Message
 }

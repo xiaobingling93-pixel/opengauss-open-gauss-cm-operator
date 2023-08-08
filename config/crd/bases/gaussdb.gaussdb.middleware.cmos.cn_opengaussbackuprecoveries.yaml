@@ -16,81 +16,79 @@ spec:
       - ogbr
   scope: Namespaced
   versions:
-  - name: v1
-    schema:
-      openAPIV3Schema:
-        description: OpenGaussBackupRecovery is the Schema for the opengaussbackuprecoveries
-          API
-        properties:
-          apiVersion:
-            description: 'APIVersion defines the versioned schema of this representation
+    - name: v1
+      schema:
+        openAPIV3Schema:
+          description: OpenGaussBackupRecovery is the Schema for the opengaussbackuprecoveries
+            API
+          properties:
+            apiVersion:
+              description: 'APIVersion defines the versioned schema of this representation
               of an object. Servers should convert recognized schemas to the latest
               internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources'
-            type: string
-          kind:
-            description: 'Kind is a string value representing the REST resource this
+              type: string
+            kind:
+              description: 'Kind is a string value representing the REST resource this
               object represents. Servers may infer this from the endpoint the client
               submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds'
-            type: string
-          metadata:
-            type: object
-          spec:
-            description: OpenGaussBackupRecoverySpec defines the desired state of
-              OpenGaussBackupRecovery
-            properties:
-              backups:
-                items:
+              type: string
+            metadata:
+              type: object
+            spec:
+              description: OpenGaussBackupRecoverySpec defines the desired state of
+                OpenGaussBackupRecovery
+              properties:
+                backups:
+                  items:
+                    properties:
+                      backupFile:
+                        type: string
+                      jobName:
+                        type: string
+                      podName:
+                        type: string
+                      status:
+                        type: string
+                    type: object
+                  type: array
+                cronBackup:
                   properties:
-                    backupFile:
-                      type: string
-                    jobName:
-                      type: string
                     podName:
                       type: string
-                    status:
-                      description: 'status: create/running/succeed/failed'
+                    time:
                       type: string
                   type: object
-                type: array
-              cronBackup:
-                properties:
-                  podName:
-                    type: string
-                  time:
-                    type: string
-                type: object
-              image:
-                type: string
-              recoveries:
-                items:
+                image:
+                  type: string
+                recoveries:
+                  items:
+                    properties:
+                      backupFile:
+                        type: string
+                      jobName:
+                        type: string
+                      podName:
+                        type: string
+                      status:
+                        type: string
+                    type: object
+                  type: array
+                transfer:
                   properties:
-                    backupFile:
+                    address:
+                      description: 备份文件远端地址
                       type: string
-                    jobName:
-                      type: string
-                    podName:
-                      type: string
-                    status:
-                      description: 'status: create/running/succeed/failed'
+                    mode:
+                      description: 备份文件传输方式，目前只支持scp/s3
                       type: string
                   type: object
-                type: array
-              transfer:
-                properties:
-                  address:
-                    description: 备份文件远端地址
-                    type: string
-                  mode:
-                    description: 备份文件传输方式，目前只支持scp/s3
-                    type: string
-                type: object
-            type: object
-          status:
-            description: OpenGaussBackupRecoveryStatus defines the observed state
-              of OpenGaussBackupRecovery
-            type: object
-        type: object
-    served: true
-    storage: true
-    subresources:
-      status: {}
+              type: object
+            status:
+              description: OpenGaussBackupRecoveryStatus defines the observed state
+                of OpenGaussBackupRecovery
+              type: object
+          type: object
+      served: true
+      storage: true
+      subresources:
+        status: {}

@@ -87,7 +87,7 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 
 	if err := r.reconcileOpenGauss(gs); err != nil {
 		klog.Error(err)
-		return reconcile.Result{RequeueAfter: 10}, err
+		return reconcile.Result{RequeueAfter: 10}, nil
 	}
 	return reconcile.Result{}, nil
 }

@@ -91,7 +91,10 @@ func ReplaceData(commands []string, arg1 string) []string {
 }
 
 func ReturnError(title string, err error) error {
-	return errors.New(title + err.Error())
+	if err != nil {
+		return errors.New(title + err.Error())
+	}
+	return errors.New(title)
 }
 
 func CheckPodNameFormat(gsName, podName string, dnNum int) (int, error) {

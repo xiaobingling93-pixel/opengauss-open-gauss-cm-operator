@@ -44,7 +44,7 @@ type OpenGaussClusterSpec struct {
 	DBResources ResourceList `json:"dbResources,omitempty"`
 	// gaussDB 存储模板
 	DBStorage DBStorageTemplate `json:"dbStorage,omitempty"`
-	//#暴露端口,overlay模式下指的是起始端口
+	// 对外服务端口,overlay模式下指的是起始端口
 	Ports *int32 `json:"ports,omitempty"`
 	// 备份恢复
 	BackRecovery BackRecoverySpec `json:"backRecovery,omitempty"`
@@ -54,28 +54,21 @@ type OpenGaussClusterSpec struct {
 	StandbyReconstruct StandbyReconstructSpec `json:"standbyReconstruct,omitempty"`
 	// 初始化(gauss账号密码、权限设置)
 	IsInit bool `json:"isInit,omitempty"`
-	// 集群操作类型
-	OperatorType string `json:"operatorType,omitempty"`
-	// 节点迁移
+	// 节点驱逐
 	InstanceMigration InstanceMigrationSpec `json:"instanceMigration,omitempty"`
 }
 
 type InstanceMigrationSpec struct {
-	// 迁移节点
 	Instance string `json:"instance,omitempty"`
-	// create running succeed failed
-	Status  string `json:"status,omitempty"`
-	Message string `json:"message,omitempty"`
+	Status   string `json:"status,omitempty"`
+	Message  string `json:"message,omitempty"`
 }
-
-type ClusterOperatorType string
 
 type StandbyReconstructSpec struct {
 	ExecuteInstance string `json:"executeInstance,omitempty"`
 	ProblemInstance string `json:"problemInstance,omitempty"`
-	// create running succeed failed
-	Status  string `json:"status,omitempty"`
-	Message string `json:"message,omitempty"`
+	Status          string `json:"status,omitempty"`
+	Message         string `json:"message,omitempty"`
 }
 
 type DBStorageTemplate struct {
@@ -96,8 +89,6 @@ type BackRecoverySpec struct {
 	Backups        []BackupSpec   `json:"backups,omitempty"`
 	Recoveries     []RecoverySpec `json:"recoveries,omitempty"`
 }
-
-//type PodName string
 
 type BackupSpec struct {
 	PodName string `json:"podName,omitempty"`

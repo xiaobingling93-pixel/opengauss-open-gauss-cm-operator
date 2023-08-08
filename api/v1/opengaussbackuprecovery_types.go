@@ -36,8 +36,7 @@ type BrData struct {
 	PodName    string `json:"podName,omitempty"`
 	BackupFile string `json:"backupFile,omitempty"`
 	JobName    string `json:"jobName,omitempty"`
-	// status: create/running/succeed/failed
-	Status string `json:"status,omitempty"`
+	Status     string `json:"status,omitempty"`
 }
 
 type CronBackupData struct {
