@@ -124,6 +124,9 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 				r.UpdateOpenGaussClusterStatus(gs, gsStatus)
 				return util.ReturnError("集群处于更新中，请等待... ...",nil)
 			}
+			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+				return err
+			}
 		}
 		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 			return err
