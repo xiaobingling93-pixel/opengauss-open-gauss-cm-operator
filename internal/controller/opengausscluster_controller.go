@@ -70,15 +70,9 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 		logger.Error(err, "Failed to get CR")
 		return reconcile.Result{}, err
 	}
-	//todo: 临时区分环境
-	if gs.GetLabels()["ogc-operator-name"] != "test-930" {
-		return reconcile.Result{}, nil
-	}
 	logger.Info("Started syncing OpenGaussCluster ")
 	defer func() {
-		if gs.GetLabels()["ogc-operator-name"] == "test-930" {
-			logger.Info("Finished syncing OpenGaussCluster " + fmt.Sprintf("%s", time.Since(startTime)))
-		}
+		logger.Info("Finished syncing OpenGaussCluster " + fmt.Sprintf("%s", time.Since(startTime)))
 	}()
 
 	if err := r.clusterManagement.DeleteDataAfterReleaseCluster(gs); err != nil {
@@ -118,17 +112,12 @@ func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager, options 
 		Owns(&v1.PersistentVolumeClaim{}).
 		Owns(&v1.PersistentVolume{}).
 		Owns(&v1.ConfigMap{}).
-		Watches(&source.Kind{Type: &gsv1.OpenGaussCluster{}}, handler.Funcs{
-			CreateFunc:  nil,
-			UpdateFunc:  nil,
-			DeleteFunc:  OpenGaussClusterDeleteHandler,
-			GenericFunc: nil,
-		}).
 		Watches(&source.Kind{Type: &v1.Pod{}}, handler.Funcs{
 			CreateFunc:  nil,
-			UpdateFunc:  PodUpdateHandler,
+			UpdateFunc:  nil,
 			DeleteFunc:  PodDeleteHandler,
 			GenericFunc: nil,
 		}).
+		WithEventFilter(&ResourceLabelPredicate{}).
 		Complete(r)
 }

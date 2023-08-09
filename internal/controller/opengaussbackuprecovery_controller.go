@@ -68,15 +68,9 @@ func (r *OpenGaussBackupRecoveryReconciler) Reconcile(ctx context.Context, reque
 		return reconcile.Result{}, err
 	}
 
-	//todo: 临时区分环境
-	if br.GetLabels()["ogc-operator-name"] != "test-930" {
-		return reconcile.Result{}, nil
-	}
 	logger.Info("Started syncing OpenGaussBackupRecovery ")
 	defer func() {
-		if br.GetLabels()["ogc-operator-name"] == "test-930" {
-			logger.Info("Finished syncing OpenGaussBackupRecovery " + fmt.Sprintf("%s", time.Since(startTime)))
-		}
+		logger.Info("Finished syncing OpenGaussBackupRecovery " + fmt.Sprintf("%s", time.Since(startTime)))
 	}()
 
 	if err := r.backupRecovery.ReconcileBrBackupRecovery(br); err != nil {
@@ -97,5 +91,6 @@ func (r *OpenGaussBackupRecoveryReconciler) SetupWithManager(mgr ctrl.Manager) e
 			DeleteFunc:  nil,
 			GenericFunc: nil,
 		}).
+		WithEventFilter(&ResourceLabelPredicate{}).
 		Complete(r)
 }

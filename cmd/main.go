@@ -71,6 +71,7 @@ func main() {
 	}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
+	controller.SetOperatorName("test-930")
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
