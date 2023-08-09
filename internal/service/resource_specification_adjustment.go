@@ -9,7 +9,7 @@ import (
 )
 
 type ResourceAdjustInterface interface {
-	ClusterResourceChange(gs *gsv1.OpenGaussCluster) (bool, error)
+	ClusterResourceChange(gs *gsv1.OpenGaussCluster) error
 }
 
 type ResourceAdjust struct {
@@ -26,31 +26,48 @@ func NewResourceAdjust(client customClient.K8sClient, switchover SwitchoverInter
 	}
 }
 
-func (r *ResourceAdjust) ClusterResourceChange(gs *gsv1.OpenGaussCluster) (bool, error) {
+func (r *ResourceAdjust) ClusterResourceChange(gs *gsv1.OpenGaussCluster) error {
 
 	pods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeDB))
 	if err != nil || pods == nil {
 		klog.Errorf("ClusterResourceChange: Get db pod list err %s", err)
-		return false, err
+		return err
+	}
+
+	crResources := gs.Spec.DBResources
+	podsResourceChangeState := make(map[string]bool)
+	needChangeResource := false
+
+	for _, value := range pods {
+		resources := value.Spec.Containers[0].Resources
+		if r.isAdjust(&resources, &crResources) {
+			podsResourceChangeState[value.Name] = true
+			needChangeResource = true
+		} else {
+			podsResourceChangeState[value.Name] = false
+		}
+	}
+
+	if !needChangeResource {
+		return nil
 	}
 
 	var primaryPods []*v1.Pod
 	var standbyPods []*v1.Pod
-	podsResourceChangeState := make(map[string]bool)
 	clusterState := ""
 	primaryPodName := ""
-	crResources := gs.Spec.DBResources
 
 	for _, value := range pods {
 		clusterState = r.isClusterAndPodStateNormal(value)
 		if clusterState != util.DnStateNormal {
-			return false, nil
+			klog.Errorf("ClusterResourceChange: Abnormal cluster status")
+			return nil
 		}
 
 		if primaryPodName == "" {
 			primary, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, value.Name)
 			if err != nil {
-				return false, err
+				return err
 			}
 			primaryPodName = primary
 		}
@@ -60,52 +77,36 @@ func (r *ResourceAdjust) ClusterResourceChange(gs *gsv1.OpenGaussCluster) (bool,
 		} else {
 			standbyPods = append(standbyPods, value)
 		}
-
-		resources := value.Spec.Containers[0].Resources
-		if r.isAdjust(&resources, &crResources) {
-			podsResourceChangeState[value.Name] = true
-		} else {
-			podsResourceChangeState[value.Name] = false
-		}
-	}
-
-	needChangeResource := false
-	for _, v := range podsResourceChangeState {
-		if v {
-			needChangeResource = v
-			break
-		}
-	}
-
-	if !needChangeResource {
-		return true, nil
 	}
 
 	// 删除从节点
 	isDeletedStandby, err := r.deletePod(standbyPods, podsResourceChangeState)
 	if err != nil {
-		return false, err
+		return err
 	} else {
 		if isDeletedStandby {
-			return false, nil
+			klog.Info("ClusterResourceChange: standby pod is deleted")
+			return nil
 		}
 	}
 
 	// 主从切换
 	if err := r.switchover.Switchover(gs, standbyPods[0].Name); err != nil {
-		return false, err
+		return err
 	}
+	klog.Info("ClusterResourceChange: switchover success")
 
 	// 删除主节点
 	isDeletePrimary, err := r.deletePod(primaryPods, podsResourceChangeState)
 	if err != nil {
-		return false, err
+		return err
 	} else {
 		if isDeletePrimary {
-			return false, nil
+			klog.Info("ClusterResourceChange: primary pod is deleted")
+			return nil
 		}
 	}
-	return true, nil
+	return nil
 }
 
 func (r *ResourceAdjust) deletePod(pods []*v1.Pod, podsResourceChangeState map[string]bool) (bool, error) {

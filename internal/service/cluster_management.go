@@ -100,7 +100,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			//return err
 		}
 		//扩缩容
-		if _, err := r.resourceAdjust.ClusterResourceChange(gs); err != nil {
+		if err := r.resourceAdjust.ClusterResourceChange(gs); err != nil {
 			klog.Error(err)
 		}
 
