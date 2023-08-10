@@ -64,8 +64,8 @@ func main() {
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
-	flag.StringVar(&concurrentReconcile, "max-concurrent-reconcile", "1", "The max concurrent reconcile count .")
-	flag.DurationVar(&resyncTime, "resyncTime", 30*time.Second, "Resync is the base frequency the informers are resynced. ")
+	flag.StringVar(&concurrentReconcile, "max-concurrent-reconcile", "10", "The max concurrent reconcile count .")
+	flag.DurationVar(&resyncTime, "resyncTime", 60*time.Second, "Resync is the base frequency the informers are resynced. ")
 	opts := zap.Options{
 		Development: true,
 	}

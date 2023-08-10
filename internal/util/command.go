@@ -21,12 +21,6 @@ const GetInitCommand = "su - omm -c \"" +
 	"create user monitor with sysadmin replication identified by 'Test_123';   \\\";" +
 	"\""
 
-// 创建 防止健康探针的目录 /prohibition
-const CommandMkdirProhibition = "mkdir /prohibition"
-
-// 删除 防止健康探针的目录 /prohibition
-const CommandRmProhibition = "rm -rf /prohibition"
-
 // 停止数据节点，不会被cma拉起
 const CommandStopDn = "su - omm -c 'cm_ctl stop -n ${1} -D /opengauss/cluster/datanode/dn1' "
 
