@@ -2,7 +2,6 @@ package service
 
 import (
 	"fmt"
-	"io/ioutil"
 	v12 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -14,7 +13,6 @@ import (
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
-	"path"
 	"reflect"
 	"sort"
 	"strconv"
@@ -197,11 +195,6 @@ func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster)
 		return err
 	}
 
-	// Reconcile ConfigMap
-	if err := r.reconcileConfigMap(gs); err != nil {
-		return err
-	}
-
 	// Reconcile Service
 	if err := r.reconcileAllTypeService(gs); err != nil {
 		return err
@@ -218,11 +211,6 @@ func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaus
 
 	// Reconcile Pvc/Pv
 	if err := r.reconcilePvAndPvc(gs); err != nil {
-		return err
-	}
-
-	// Reconcile ConfigMap
-	if err := r.reconcileConfigMap(gs); err != nil {
 		return err
 	}
 
@@ -580,30 +568,6 @@ func (r *ClusterManagement) reconcileDbService(gs *gsv1.OpenGaussCluster) error 
 	return nil
 }
 
-func (r *ClusterManagement) reconcileConfigMap(gs *gsv1.OpenGaussCluster) error {
-
-	configMap, err := r.K8sClient.GetConfigMap(GetClusterXmlConfigMapName(gs.Name), gs.Namespace)
-
-	if err != nil {
-		if errors.IsNotFound(err) {
-			err, configMap = NewClusterXmlConfigMap(gs)
-			if err != nil {
-				return err
-			}
-
-			if err := r.K8sClient.Create(configMap); err != nil {
-				klog.Errorf("Create configMap err %s", err)
-				return err
-			}
-		} else {
-			klog.Errorf("Get configMap err %s", err)
-			return err
-		}
-	}
-
-	return nil
-}
-
 func (r *ClusterManagement) reconcilePvAndPvc(gs *gsv1.OpenGaussCluster) error {
 
 	// Reconcile PersistentVolume
@@ -935,12 +899,11 @@ func getCmsPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
 				{
-					Name:         util.ContainerNameGaussCms,
-					Image:        gs.Spec.Images.GaussDB,
-					Command:      util.Command(util.GaussDbCommand),
-					Env:          setGaussCmsEnv(),
-					Resources:    getContainerResources(&gs.Spec.DBResources),
-					VolumeMounts: setGaussCmsVolumeMounts(),
+					Name:      util.ContainerNameGaussCms,
+					Image:     gs.Spec.Images.GaussDB,
+					Command:   util.Command(util.GaussDbCommand),
+					Env:       setGaussCmsEnv(),
+					Resources: getContainerResources(&gs.Spec.DBResources),
 				},
 			},
 			Affinity:  setPodAntiAffinity(util.PodTypeKey, util.PodTypeCMS, gs.Name),
@@ -961,51 +924,6 @@ func NewVersionedExporterPod(gs *gsv1.OpenGaussCluster) *v1.Pod {
 	return cmsPod
 }
 
-func NewClusterXmlConfigMap(gs *gsv1.OpenGaussCluster) (error, *v1.ConfigMap) {
-	err, data := getClusterXml(gs)
-	if err != nil {
-		return err, nil
-	}
-
-	return nil, &v1.ConfigMap{
-		ObjectMeta: metaV1.ObjectMeta{
-			Name:            GetClusterXmlConfigMapName(gs.Name),
-			Namespace:       gs.Namespace,
-			Labels:          gs.Labels,
-			Annotations:     gs.Annotations,
-			OwnerReferences: util.MakeOwnerRef(gs),
-		},
-		Data: data,
-	}
-}
-
-func getClusterXml(gs *gsv1.OpenGaussCluster) (error, map[string]string) {
-
-	data := map[string]string{}
-	var err error
-	architecture := gs.Spec.Architecture
-
-	if util.ArchitectureSplit == architecture {
-		fileName := path.Join("customConfig", "configmap",
-			"cluster_split_"+strconv.Itoa(int(*gs.Spec.DataNodeNum))+".xml")
-		err, data[util.SubPathClusterXml] = readFile(fileName)
-		return err, data
-	} else {
-		err = fmt.Errorf("ClusterXml cannot be used with %s type", architecture)
-	}
-	return err, data
-}
-
-func readFile(fileName string) (error, string) {
-	context, err := ioutil.ReadFile(fileName)
-	if err != nil {
-		fmt.Println("Text.txt文件出错", err)
-		klog.Errorf("Read %s err", fileName)
-		return err, ""
-	}
-	return nil, string(context)
-}
-
 func NewVersionedCmsPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 
 	// 更新版本
@@ -1014,33 +932,12 @@ func NewVersionedCmsPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 	// 填充pod
 	cmsPod := getCmsPodFromTemplate(gs, ordinal)
 
-	setCmsVolume(gs, cmsPod)
 	return cmsPod
 }
 
 func setDbVolume(gs *gsv1.OpenGaussCluster, dbPod *v1.Pod, ordinal int) {
 	dbPod.Spec.Volumes = []v1.Volume{
-		*setVolumeClusterXml(gs.Name),
 		*SetVolumeGaussData(gs.Name, ordinal),
-	}
-}
-
-func setCmsVolume(gs *gsv1.OpenGaussCluster, cmsPod *v1.Pod) {
-	cmsPod.Spec.Volumes = []v1.Volume{
-		*setVolumeClusterXml(gs.Name),
-	}
-}
-
-func setVolumeClusterXml(gsName string) *v1.Volume {
-	return &v1.Volume{
-		Name: util.VolumeClusterXml,
-		VolumeSource: v1.VolumeSource{
-			ConfigMap: &v1.ConfigMapVolumeSource{
-				LocalObjectReference: v1.LocalObjectReference{
-					Name: GetClusterXmlConfigMapName(gsName),
-				},
-			},
-		},
 	}
 }
 
@@ -1120,15 +1017,8 @@ func getDbPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 	return dbPod
 }
 
-func setGaussCmsVolumeMounts() []v1.VolumeMount {
-	return []v1.VolumeMount{
-		mountVolumeClusterXml(),
-	}
-}
-
 func setGaussDbVolumeMounts() []v1.VolumeMount {
 	return []v1.VolumeMount{
-		mountVolumeClusterXml(),
 		mountVolumeGaussData(),
 	}
 }
@@ -1137,14 +1027,6 @@ func mountVolumeGaussData() v1.VolumeMount {
 	return v1.VolumeMount{
 		Name:      util.VolumeGaussData,
 		MountPath: util.MountPatGaussData,
-	}
-}
-
-func mountVolumeClusterXml() v1.VolumeMount {
-	return v1.VolumeMount{
-		Name:      util.VolumeClusterXml,
-		MountPath: util.MountPathClusterXml,
-		SubPath:   util.SubPathClusterXml,
 	}
 }
 
@@ -1264,10 +1146,6 @@ func getBasePodAnnotationSet(gs *gsv1.OpenGaussCluster) labels.Set {
 		podAnnotations = map[string]string{}
 	}
 	return podAnnotations
-}
-
-func GetClusterXmlConfigMapName(gsName string) string {
-	return fmt.Sprintf("%s-cluster-xml", gsName)
 }
 
 func getPvcName(gsName string, ordinal int) string {
