@@ -8,19 +8,19 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
-//func PodUpdateHandler(event event.UpdateEvent, limitingInterface workqueue.RateLimitingInterface) {
-//	for _, ref := range event.ObjectNew.GetOwnerReferences() {
-//		if ref.Kind == util.OpenGaussClusterKind && ref.APIVersion == util.OpenGaussClusterApiVersion {
-//			// Add queue
-//			limitingInterface.Add(reconcile.Request{
-//				NamespacedName: types.NamespacedName{
-//					Namespace: event.ObjectNew.GetNamespace(),
-//					Name:      ref.Name,
-//				},
-//			})
-//		}
-//	}
-//}
+func PodUpdateHandler(event event.UpdateEvent, limitingInterface workqueue.RateLimitingInterface) {
+	for _, ref := range event.ObjectNew.GetOwnerReferences() {
+		if ref.Kind == util.OpenGaussClusterKind && ref.APIVersion == util.OpenGaussClusterApiVersion {
+			// Add queue
+			limitingInterface.Add(reconcile.Request{
+				NamespacedName: types.NamespacedName{
+					Namespace: event.ObjectNew.GetNamespace(),
+					Name:      ref.Name,
+				},
+			})
+		}
+	}
+}
 
 func PodDeleteHandler(event event.DeleteEvent, limitingInterface workqueue.RateLimitingInterface) {
 	for _, ref := range event.Object.GetOwnerReferences() {

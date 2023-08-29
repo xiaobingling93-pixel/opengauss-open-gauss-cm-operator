@@ -114,7 +114,7 @@ func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager, options 
 		Owns(&v1.ConfigMap{}).
 		Watches(&source.Kind{Type: &v1.Pod{}}, handler.Funcs{
 			CreateFunc:  nil,
-			UpdateFunc:  nil,
+			UpdateFunc:  PodUpdateHandler,
 			DeleteFunc:  PodDeleteHandler,
 			GenericFunc: nil,
 		}).

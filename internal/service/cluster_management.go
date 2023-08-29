@@ -16,6 +16,7 @@ import (
 	"openGauss-operator/internal/util"
 	"path"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -404,6 +405,8 @@ func (r *ClusterManagement) reconcileDbPod(gs *gsv1.OpenGaussCluster,
 	replicaCount := int(*gs.Spec.DataNodeNum)
 	replicas := make([]*v1.Pod, replicaCount)
 
+	condemned := make([]*v1.Pod, 0, len(pods))
+
 	for i := range pods {
 
 		ord, err := util.GetPodOrdinal(pods[i].Name)
@@ -428,7 +431,7 @@ func (r *ClusterManagement) reconcileDbPod(gs *gsv1.OpenGaussCluster,
 
 		} else if ord >= replicaCount {
 			// 超出数量的pod删除
-			//condemned = append(condemned, pods[i])
+			condemned = append(condemned, pods[i])
 		}
 	}
 
@@ -456,7 +459,38 @@ func (r *ClusterManagement) reconcileDbPod(gs *gsv1.OpenGaussCluster,
 
 	}
 
+	// sort the condemned Pods by their ordinals
+	sort.Sort(ascendingOrdinal(condemned))
+	for target := len(condemned) - 1; target >= 0; target-- {
+		if condemned[target] == nil {
+			continue
+		}
+		if err := r.K8sClient.DeletePod(condemned[target].Name, condemned[target].Namespace); err != nil {
+			return err
+		}
+	}
+
 	return nil
+}
+
+type ascendingOrdinal []*v1.Pod
+
+func (ao ascendingOrdinal) Len() int {
+	return len(ao)
+}
+
+func (ao ascendingOrdinal) Swap(i, j int) {
+	ao[i], ao[j] = ao[j], ao[i]
+}
+
+func (ao ascendingOrdinal) Less(i, j int) bool {
+
+	if ao[i] == nil || ao[j] == nil {
+		return false
+	}
+	ordinalI, _ := util.GetPodOrdinal(ao[i].Name)
+	ordinalJ, _ := util.GetPodOrdinal(ao[j].Name)
+	return ordinalI < ordinalJ
 }
 
 func (r *ClusterManagement) reconcileAllTypeService(gs *gsv1.OpenGaussCluster) error {
@@ -1544,6 +1578,16 @@ func recordPodIp(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatu
 		return
 	}
 	size := int(*gs.Spec.DataNodeNum)
+	//todo: 考虑扩缩容节点数量
+	oldLen := len(oldConditions)
+	if oldLen > size {
+		oldConditions = oldConditions[0:size]
+	}
+	if oldLen < size {
+		statuses := make([]gsv1.OpenGaussPodCondition, size)
+		copy(statuses, oldConditions)
+		oldConditions = statuses
+	}
 
 	for i := 0; i < size; i++ {
 		//todo: 考虑扩缩容节点数量
