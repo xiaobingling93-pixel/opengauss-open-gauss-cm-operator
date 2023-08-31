@@ -179,3 +179,8 @@ const (
 const (
 	OpenGaussRunningState = "Normal"
 )
+
+const (
+	CmsSuffixString = "-cms"
+	DbSuffixString  = "-db"
+)

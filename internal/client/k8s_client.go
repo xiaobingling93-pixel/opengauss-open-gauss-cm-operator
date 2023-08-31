@@ -189,11 +189,12 @@ func (k *K8sClient) PatchPv(modifyPv *v1.PersistentVolume, pv *v1.PersistentVolu
 	return nil
 }
 
-func (k *K8sClient) Update(modifyGs *gsv1.OpenGaussCluster) error {
+func (k *K8sClient) Update(obj client.Object) error {
 
-	if err := k.client.Update(context.TODO(), modifyGs); err != nil {
+	if err := k.client.Update(context.TODO(), obj); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -339,6 +340,18 @@ func (k *K8sClient) DeletePvc(pvcName, namespace string) error {
 	}
 	klog.Info(fmt.Sprintf("Delete pvcName %s in namespace %s", pvcName, namespace))
 	return nil
+}
+
+func (k *K8sClient) GetService(namespace string, name string) (*v1.Service, error) {
+	objectKey := client.ObjectKey{
+		Namespace: namespace,
+		Name:      name,
+	}
+	svc := &v1.Service{}
+	if err := k.client.Get(context.TODO(), objectKey, svc); err != nil {
+		return nil, err
+	}
+	return svc, nil
 }
 
 func (k *K8sClient) DeletePv(pvName, namespace string) error {

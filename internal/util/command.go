@@ -6,7 +6,7 @@ const (
 )
 
 // gauss db command
-const GaussDbCommand = "> echo -e \"omm soft nofile 640000\\n omm hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
+const GaussDbCommand = " echo -e \"omm soft nofile 640000\\n omm hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
 	"echo -e \"root soft nofile 640000\\n root hard nofile 640000\" >> /etc/security/limits.d/nofile.conf;\n" +
 	"ulimit -n 640000;\n" +
 	"bash /entrypoint.sh; "

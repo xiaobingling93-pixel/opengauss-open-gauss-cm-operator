@@ -141,3 +141,10 @@ func GetJobLabels(gs *gsv1.OpenGaussCluster, name string) map[string]string {
 		LabelJobName:       name,
 	}
 }
+
+func IsCmsResource(resourceName string) bool {
+	if strings.Contains(resourceName, CmsSuffixString) {
+		return true
+	}
+	return false
+}

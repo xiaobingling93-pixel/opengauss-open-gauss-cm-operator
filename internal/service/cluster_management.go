@@ -109,7 +109,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 		if err != nil {
 			klog.Error(err)
 		}
-		ok := (gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum) && (gsStatus.CurrentReplicas == 3)
+		ok := gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum
 		if ok && gsClusterState == util.OpenGaussRunningState {
 			gsStatus.State = util.ClusterPhaseRunning
 		} else {
@@ -221,6 +221,10 @@ func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaus
 
 	// Reconcile Pod
 	if err := r.reconcileAllTypePodAndStatus(gs, gsStatus); err != nil {
+		return err
+	}
+
+	if err := r.reconcileHeadlessService(gs); err != nil {
 		return err
 	}
 
@@ -568,6 +572,34 @@ func (r *ClusterManagement) reconcileDbService(gs *gsv1.OpenGaussCluster) error 
 	return nil
 }
 
+func (r *ClusterManagement) reconcileHeadlessService(gs *gsv1.OpenGaussCluster) error {
+	dnPod, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeDB))
+	if err != nil {
+		return err
+	}
+	cmsPod, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeCMS))
+	if err != nil {
+		return err
+	}
+	pods := append(dnPod, cmsPod...)
+
+	for _, pod := range pods {
+		_, err := r.K8sClient.GetService(gs.Namespace, pod.Name)
+		if err != nil && errors.IsNotFound(err) {
+			if err := r.K8sClient.Create(NewHeadlessService(gs, pod)); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		} else {
+			if err := r.K8sClient.Update(NewHeadlessService(gs, pod)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (r *ClusterManagement) reconcilePvAndPvc(gs *gsv1.OpenGaussCluster) error {
 
 	// Reconcile PersistentVolume
@@ -591,27 +623,49 @@ func (r *ClusterManagement) reconcilePvc(gs *gsv1.OpenGaussCluster) error {
 	}
 
 	replicaCount := int(*gs.Spec.DataNodeNum)
-	replicas := make([]*v1.PersistentVolumeClaim, replicaCount)
+	dbReplicas := make([]*v1.PersistentVolumeClaim, replicaCount)
+	cmsReplicas := make([]*v1.PersistentVolumeClaim, replicaCount)
 
 	// Proofread data
 	for i := range pvcList {
-		if ord, err := GetPvcOrdinal(pvcList[i].Name); 0 <= ord && ord < replicaCount {
-			if err != nil {
-				return err
+		if util.IsCmsResource(pvcList[i].Name) {
+			if ord, err := GetPvcOrdinal(pvcList[i].Name); 0 <= ord && ord < util.CmsPodNum {
+				if err != nil {
+					return err
+				}
+				cmsReplicas[ord] = pvcList[i]
 			}
-			replicas[ord] = pvcList[i]
+		} else {
+			if ord, err := GetPvcOrdinal(pvcList[i].Name); 0 <= ord && ord < replicaCount {
+				if err != nil {
+					return err
+				}
+				dbReplicas[ord] = pvcList[i]
+			}
 		}
+
 	}
 
 	// Create PersistentVolumeClaim
 	for ord := 0; ord < replicaCount; ord++ {
-		if replicas[ord] == nil {
-			replicas[ord] = PersistentVolumeClaim(gs, ord)
-			if err := r.K8sClient.Create(replicas[ord]); err != nil {
+		if dbReplicas[ord] == nil {
+			dbReplicas[ord] = PersistentVolumeClaim(gs, ord, util.PodTypeDB)
+			if err := r.K8sClient.Create(dbReplicas[ord]); err != nil {
 				return err
 			}
 		}
 	}
+
+	// Create PersistentVolumeClaim
+	for ord := 0; ord < util.CmsPodNum; ord++ {
+		if cmsReplicas[ord] == nil {
+			cmsReplicas[ord] = PersistentVolumeClaim(gs, ord, util.PodTypeCMS)
+			if err := r.K8sClient.Create(cmsReplicas[ord]); err != nil {
+				return err
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -624,23 +678,43 @@ func (r *ClusterManagement) reconcilePv(gs *gsv1.OpenGaussCluster) error {
 	}
 
 	replicaCount := int(*gs.Spec.DataNodeNum)
-	replicas := make([]*v1.PersistentVolume, replicaCount)
+	dbReplicas := make([]*v1.PersistentVolume, replicaCount)
+	cmsReplicas := make([]*v1.PersistentVolume, util.CmsPodNum)
 
 	// Proofread data
 	for i := range pvList {
-		if ord, err := GetPvOrdinal(pvList[i].Name); 0 <= ord && ord < replicaCount {
-			if err != nil {
-				return err
+		if util.IsCmsResource(pvList[i].Name) {
+			if ord, err := GetPvOrdinal(pvList[i].Name); 0 <= ord && ord < util.CmsPodNum {
+				if err != nil {
+					return err
+				}
+				cmsReplicas[ord] = pvList[i]
 			}
-			replicas[ord] = pvList[i]
+		} else {
+			if ord, err := GetPvOrdinal(pvList[i].Name); 0 <= ord && ord < replicaCount {
+				if err != nil {
+					return err
+				}
+				dbReplicas[ord] = pvList[i]
+			}
 		}
+
 	}
 
 	// Create PersistentVolume
 	for ord := 0; ord < replicaCount; ord++ {
-		if replicas[ord] == nil {
-			replicas[ord] = NewPersistentVolume(gs, ord)
-			if err := r.K8sClient.Create(replicas[ord]); err != nil {
+		if dbReplicas[ord] == nil {
+			dbReplicas[ord] = NewPersistentVolume(gs, ord, util.PodTypeDB)
+			if err := r.K8sClient.Create(dbReplicas[ord]); err != nil {
+				return err
+			}
+		}
+	}
+
+	for ord := 0; ord < util.CmsPodNum; ord++ {
+		if cmsReplicas[ord] == nil {
+			cmsReplicas[ord] = NewPersistentVolume(gs, ord, util.PodTypeCMS)
+			if err := r.K8sClient.Create(cmsReplicas[ord]); err != nil {
 				return err
 			}
 		}
@@ -680,12 +754,19 @@ var wg = sync.WaitGroup{}
 
 func (r *ClusterManagement) DeleteGSData(gs *gsv1.OpenGaussCluster) error {
 	ttl := int32(60)
-	pods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeDB))
+	dbPods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeDB))
 	if err != nil {
 		klog.Errorf("Get db pod list err %s", err)
 		return err
 	}
-	if len(pods) <= 0 {
+
+	cmsPods, err := r.K8sClient.GetPodList(gs.Namespace, SetPodsLabelsByType(gs, util.PodTypeCMS))
+	if err != nil {
+		klog.Errorf("Get db pod list err %s", err)
+		return err
+	}
+
+	if len(dbPods) <= 0 || len(cmsPods) <= 0 {
 		return nil
 	}
 
@@ -696,6 +777,15 @@ func (r *ClusterManagement) DeleteGSData(gs *gsv1.OpenGaussCluster) error {
 			return
 		}
 		jobName := fmt.Sprintf("%v-%v", pod.Name, "del")
+		var hostPath string
+		var deleteDataCmd string
+		if strings.Contains(pod.Name, "cms") {
+			hostPath = fmt.Sprintf("/data/cmdb/%v", gs.Name+util.CmsSuffixString)
+			deleteDataCmd = "sleep 30; rm -rf /data/**"
+		} else {
+			hostPath = fmt.Sprintf("/data/cmdb/%v", gs.Name+"-db")
+			deleteDataCmd = "rm -rf /data/**"
+		}
 		job := &v12.Job{
 			ObjectMeta: metaV1.ObjectMeta{
 				Name:      jobName,
@@ -732,7 +822,7 @@ func (r *ClusterManagement) DeleteGSData(gs *gsv1.OpenGaussCluster) error {
 						},
 						Containers: []v1.Container{
 							{
-								Command: []string{"sh", "-c", "rm -rf /data/**"},
+								Command: []string{"sh", "-c", deleteDataCmd},
 								Image:   util.BusyBox,
 								Name:    jobName,
 								Resources: v1.ResourceRequirements{
@@ -760,7 +850,7 @@ func (r *ClusterManagement) DeleteGSData(gs *gsv1.OpenGaussCluster) error {
 								Name: util.VolumeGaussData,
 								VolumeSource: v1.VolumeSource{
 									HostPath: &v1.HostPathVolumeSource{
-										Path: fmt.Sprintf("/data/cmdb/%v", gs.Name),
+										Path: hostPath,
 									},
 								},
 							},
@@ -773,11 +863,17 @@ func (r *ClusterManagement) DeleteGSData(gs *gsv1.OpenGaussCluster) error {
 			klog.Errorf("delete gs data error %s", err)
 		}
 	}
-	wg.Add(len(pods))
-	for _, pod := range pods {
+	wg.Add(len(dbPods) + len(cmsPods))
+	for _, pod := range dbPods {
 		go createJob(*pod)
 		wg.Done()
 	}
+
+	for _, pod := range cmsPods {
+		go createJob(*pod)
+		wg.Done()
+	}
+
 	wg.Wait()
 	return nil
 }
@@ -899,11 +995,12 @@ func getCmsPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
 				{
-					Name:      util.ContainerNameGaussCms,
-					Image:     gs.Spec.Images.GaussDB,
-					Command:   util.Command(util.GaussDbCommand),
-					Env:       setGaussCmsEnv(),
-					Resources: getContainerResources(&gs.Spec.DBResources),
+					Name:         util.ContainerNameGaussCms,
+					Image:        gs.Spec.Images.GaussDB,
+					Command:      util.Command(util.GaussDbCommand),
+					Env:          setGaussCmsEnv(gs),
+					Resources:    getContainerResources(&gs.Spec.DBResources),
+					VolumeMounts: setGaussDbVolumeMounts(),
 				},
 			},
 			Affinity:  setPodAntiAffinity(util.PodTypeKey, util.PodTypeCMS, gs.Name),
@@ -932,12 +1029,19 @@ func NewVersionedCmsPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 	// 填充pod
 	cmsPod := getCmsPodFromTemplate(gs, ordinal)
 
+	setCmsVolume(gs, cmsPod, ordinal)
 	return cmsPod
 }
 
 func setDbVolume(gs *gsv1.OpenGaussCluster, dbPod *v1.Pod, ordinal int) {
 	dbPod.Spec.Volumes = []v1.Volume{
 		*SetVolumeGaussData(gs.Name, ordinal),
+	}
+}
+
+func setCmsVolume(gs *gsv1.OpenGaussCluster, cmsPod *v1.Pod, ordinal int) {
+	cmsPod.Spec.Volumes = []v1.Volume{
+		*SetVolumeGaussData(gs.Name+util.CmsSuffixString, ordinal),
 	}
 }
 
@@ -998,7 +1102,7 @@ func getDbPodFromTemplate(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 					Name:         util.ContainerNameGaussDb,
 					Image:        gs.Spec.Images.GaussDB,
 					Command:      util.Command(util.GaussDbCommand),
-					Env:          setGaussDbEnv(),
+					Env:          setGaussDbEnv(gs),
 					Resources:    getContainerResources(&gs.Spec.DBResources),
 					VolumeMounts: setGaussDbVolumeMounts(),
 					Ports: []v1.ContainerPort{
@@ -1056,8 +1160,8 @@ func getOneDataSourceUrl(gs *gsv1.OpenGaussCluster, i int) string {
 		"@" + getDbPodName(gs.Name, i) + "." + getDbSvcName(gs.Name, i) + ":5432/postgres?sslmode=disable"
 }
 
-func setGaussCmsEnv() []v1.EnvVar {
-	envs := setGaussDbEnv()
+func setGaussCmsEnv(gs *gsv1.OpenGaussCluster) []v1.EnvVar {
+	envs := setGaussDbEnv(gs)
 	env := v1.EnvVar{
 		Name:  "IS_CMS",
 		Value: "true",
@@ -1066,11 +1170,15 @@ func setGaussCmsEnv() []v1.EnvVar {
 	return envs
 }
 
-func setGaussDbEnv() []v1.EnvVar {
+func setGaussDbEnv(gs *gsv1.OpenGaussCluster) []v1.EnvVar {
 	return []v1.EnvVar{
 		{
 			Name:  "GS_PASSWORD",
 			Value: util.GsPassword,
+		},
+		{
+			Name:  "DN_NUM",
+			Value: strconv.Itoa(int(*gs.Spec.DataNodeNum)),
 		},
 	}
 }
@@ -1234,6 +1342,12 @@ func setBaseAnnotations(gs *gsv1.OpenGaussCluster) map[string]string {
 	return baseAnnotations
 }
 
+func setHeadlessServiceLabels(gs *gsv1.OpenGaussCluster, name string) map[string]string {
+	svcLabels := setBaseLabels(gs)
+	svcLabels[util.PodNameKey] = name
+	return svcLabels
+}
+
 func setServicesLabels(gs *gsv1.OpenGaussCluster, podType string, ord int) map[string]string {
 	svcLabels := SetServicesLabelsByType(gs, podType)
 	svcLabels[util.PodNameKey] = getPodNameWithSvc(gs.Name, podType, ord)
@@ -1292,10 +1406,20 @@ func NewCmsService(gs *gsv1.OpenGaussCluster, ord int) *v1.Service {
 	}
 }
 
-func PersistentVolumeClaim(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVolumeClaim {
+func PersistentVolumeClaim(gs *gsv1.OpenGaussCluster, ord int, podType string) *v1.PersistentVolumeClaim {
+	var pvcName string
+	var pvName string
+	if podType == util.PodTypeCMS {
+		pvName = getPvName(gs.Name+util.CmsSuffixString, ord)
+		pvcName = getPvcName(gs.Name+util.CmsSuffixString, ord)
+	} else if podType == util.PodTypeDB {
+		pvName = getPvName(gs.Name, ord)
+		pvcName = getPvcName(gs.Name, ord)
+	}
+
 	return &v1.PersistentVolumeClaim{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:            getPvcName(gs.Name, ord),
+			Name:            pvcName,
 			Labels:          SetPvAndPvcLabels(gs),
 			Namespace:       gs.Namespace,
 			Annotations:     setPvAndPvcAnnotations(gs),
@@ -1310,16 +1434,22 @@ func PersistentVolumeClaim(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVol
 					"storage": gs.Spec.DBStorage.DiskCapacity,
 				},
 			},
-			VolumeName:       getPvName(gs.Name, ord),
+			VolumeName:       pvName,
 			StorageClassName: &gs.Spec.DBStorage.StorageClassName,
 		},
 	}
 }
 
-func NewPersistentVolume(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVolume {
+func NewPersistentVolume(gs *gsv1.OpenGaussCluster, ord int, podType string) *v1.PersistentVolume {
+	var pvName string
+	if podType == util.PodTypeDB {
+		pvName = getPvName(gs.Name, ord)
+	} else if podType == util.PodTypeCMS {
+		pvName = getPvName(gs.Name+util.CmsSuffixString, ord)
+	}
 	return &v1.PersistentVolume{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:            getPvName(gs.Name, ord),
+			Name:            pvName,
 			Labels:          SetPvAndPvcLabels(gs),
 			Annotations:     setPvAndPvcAnnotations(gs),
 			OwnerReferences: util.MakeOwnerRef(gs),
@@ -1328,7 +1458,7 @@ func NewPersistentVolume(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVolum
 			Capacity: v1.ResourceList{
 				"storage": gs.Spec.DBStorage.DiskCapacity,
 			},
-			PersistentVolumeSource: setPersistentVolumeSource(gs),
+			PersistentVolumeSource: setPersistentVolumeSource(gs, podType),
 			AccessModes: []v1.PersistentVolumeAccessMode{
 				"ReadWriteOnce",
 			},
@@ -1337,13 +1467,21 @@ func NewPersistentVolume(gs *gsv1.OpenGaussCluster, ord int) *v1.PersistentVolum
 	}
 }
 
-func setPersistentVolumeSource(gs *gsv1.OpenGaussCluster) v1.PersistentVolumeSource {
+func setPersistentVolumeSource(gs *gsv1.OpenGaussCluster, podType string) v1.PersistentVolumeSource {
 	storageType := gs.Spec.DBStorage.StorageType
 	persistentVolumeSource := v1.PersistentVolumeSource{}
 
+	hostPathSuffix := ""
+
+	if podType == util.PodTypeCMS {
+		hostPathSuffix = util.CmsSuffixString
+	} else {
+		hostPathSuffix = util.DbSuffixString
+	}
+
 	if storageType == util.StorageTypeLocal {
 		persistentVolumeSource.HostPath = &v1.HostPathVolumeSource{
-			Path: util.HostPathPrefix + gs.Name,
+			Path: util.HostPathPrefix + gs.Name + hostPathSuffix,
 		}
 	}
 	// else share
@@ -1398,6 +1536,31 @@ func setServiceSpecType(networkType string) v1.ServiceType {
 		return "NodePort"
 	}
 	return ""
+}
+
+func NewHeadlessService(gs *gsv1.OpenGaussCluster, pod *v1.Pod) *v1.Service {
+	policyPreferDualStack := v1.IPFamilyPolicyPreferDualStack
+	return &v1.Service{
+		ObjectMeta: metaV1.ObjectMeta{
+			Name:        pod.Name,
+			Namespace:   gs.Namespace,
+			Labels:      setHeadlessServiceLabels(gs, pod.Name),
+			Annotations: gs.Annotations,
+			OwnerReferences: []metaV1.OwnerReference{
+				{
+					APIVersion: pod.APIVersion,
+					Kind:       pod.Kind,
+					Name:       pod.Name,
+					UID:        pod.UID,
+				},
+			},
+		},
+		Spec: v1.ServiceSpec{
+			ClusterIP:      "None",
+			Selector:       setHeadlessServiceLabels(gs, pod.Name),
+			IPFamilyPolicy: &policyPreferDualStack,
+		},
+	}
 }
 
 func setVolumeNodeAffinity(nodeName string) *v1.VolumeNodeAffinity {
