@@ -40,8 +40,14 @@ func (r *Switchover) Switchover(gs *gsv1.OpenGaussCluster, targetMasterPod strin
 
 	sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
 	klog.Info(fmt.Sprintf("Primary pod name: %s", sourceName))
+	modifyGs := gs.DeepCopy()
 	if err == nil {
 		if sourceName == targetMasterPod {
+			status = util.SOComplete
+			modifyGs.Spec.Switchover.Status = status
+			if err := r.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
+				klog.Error(util.ReturnError("Switchover update gs error:", err))
+			}
 			return nil
 		}
 		_, err = r.K8sClient.ExecCommand(gs.Namespace, util.Command(util.CommandSwitchover), targetMasterPod)
@@ -53,7 +59,6 @@ func (r *Switchover) Switchover(gs *gsv1.OpenGaussCluster, targetMasterPod strin
 	} else {
 		status = util.SOFailed
 	}
-	modifyGs := gs.DeepCopy()
 	modifyGs.Spec.Switchover.Status = status
 	if err := r.K8sClient.UpdateOpenGaussClusterObject(modifyGs, gs); err != nil {
 		klog.Error(util.ReturnError("Switchover update gs error:", err))
