@@ -37,6 +37,7 @@ type ClusterManagement struct {
 	backupRecovery     BackupRecoveryInterface
 	standbyReconstruct StandbyReconstructInterface
 	instanceMigration  InstanceMigrationInterface
+	logCollection      LogCollectionInterface
 }
 
 func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
@@ -49,6 +50,7 @@ func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterf
 		backupRecovery:     NewBackupRecovery(client),
 		standbyReconstruct: NewStandbyReconstruct(client),
 		instanceMigration:  NewInstanceMigration(client),
+		logCollection:      NewLogCollection(client),
 	}
 }
 
@@ -98,8 +100,13 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			klog.Error(err)
 			//return err
 		}
-		//扩缩容
+		// 扩缩容
 		if err := r.resourceAdjust.ClusterResourceChange(gs); err != nil {
+			klog.Error(err)
+		}
+
+		// 日志收集
+		if err := r.logCollection.ReconcileLogCollection(); err != nil {
 			klog.Error(err)
 		}
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	v13 "k8s.io/api/apps/v1"
 	v12 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -36,6 +37,20 @@ func (k *K8sClient) GetOpenGaussCluster(namespacedName types.NamespacedName) (*g
 	err := k.client.Get(context.TODO(), namespacedName, gs)
 
 	return gs, err
+}
+
+func (k *K8sClient) GetDaemonSet(namespace, name string) (*v13.DaemonSet, error) {
+	daemonset := &v13.DaemonSet{}
+	err := k.client.Get(context.TODO(), types.NamespacedName{
+		Namespace: namespace,
+		Name:      name,
+	}, daemonset)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return daemonset, nil
 }
 
 func (k *K8sClient) GetOpenGaussBackupRecovery(namespacedName types.NamespacedName) (*gsv1.OpenGaussBackupRecovery, error) {

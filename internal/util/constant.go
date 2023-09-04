@@ -23,15 +23,18 @@ const (
 
 // label/annotation
 const (
-	BaseNameKey      = "cmdb.cmos.cn/base"
-	BaseNameValue    = "cmdb"
-	OgcNameKey       = "cmdb.cmos.cn/ogcName"
-	PodNameKey       = "cmdb.cmos.cn/podName"
-	PodTypeKey       = "cmdb.cmos.cn/podType"
-	StorageTypeKey   = "cmdb.cmos.cn/storageType"
-	CalicoFixedIpKey = "cni.projectcalico.org/ipAddrs"
-	HostnameKey      = "kubernetes.io/hostname"
-	OperatorIn       = "In"
+	BaseNameKey          = "cmdb.cmos.cn/base"
+	BaseNameValue        = "cmdb"
+	OgcNameKey           = "cmdb.cmos.cn/ogcName"
+	PodNameKey           = "cmdb.cmos.cn/podName"
+	PodTypeKey           = "cmdb.cmos.cn/podType"
+	StorageTypeKey       = "cmdb.cmos.cn/storageType"
+	DaemonsetTypeKey     = "cmdb.cmos.cn/daemonsetType"
+	FluentdDaemonset     = "opengauss-fluentd"
+	ContainerNameFluentd = "fluentd"
+	CalicoFixedIpKey     = "cni.projectcalico.org/ipAddrs"
+	HostnameKey          = "kubernetes.io/hostname"
+	OperatorIn           = "In"
 )
 
 // pod type
@@ -49,6 +52,26 @@ const (
 	VolumeGaussData            = "gauss-data"
 	MountPatGaussData          = "/opengauss/cluster"
 	BusyBox                    = "k8s-deploy/busybox:latest"
+)
+
+// log collection
+const (
+	FluentdImage            = "k8s-deploy/fluentd:edge-debian"
+	LogCollectionNamespace  = "kube-system"
+	LogCollectionName       = "cmdb-fluentd-ds"
+	LogCollectionCMName     = "cmdb-fluentd-cm"
+	LogCollectionApiVersion = "apps/v1"
+	LogCollectionKind       = "DaemonSet"
+	VMName1                 = "fluentd-conf"
+	FluentdConfMountPath    = "/fluentd/etc/fluent.conf"
+	FluentdConfSubPath      = "fluent.conf"
+	VMName2                 = "cmdb-log"
+	NodeTypeKey             = "nodetype"
+	NodeTypeValue           = "cmdb"
+	VMName3                 = "cmdb-fluentd-cm"
+	ImagePullSecrets        = "image-pull-secret-opengauss"
+	SubPathFluentd          = "fluent.conf"
+	KafkaBrokers            = ""
 )
 
 const (
