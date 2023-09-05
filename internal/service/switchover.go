@@ -38,7 +38,8 @@ func (r *Switchover) Switchover(gs *gsv1.OpenGaussCluster, targetMasterPod strin
 		targetMasterPod = switchover.TargetMasterPod
 	}
 
-	sourceName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, targetMasterPod)
+	sourceName, err := r.K8sClient.GetPrimaryPodName(gs)
+
 	klog.Info(fmt.Sprintf("Primary pod name: %s", sourceName))
 	modifyGs := gs.DeepCopy()
 	if err == nil {

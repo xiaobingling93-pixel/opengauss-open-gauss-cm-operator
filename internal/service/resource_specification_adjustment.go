@@ -65,11 +65,10 @@ func (r *ResourceAdjust) ClusterResourceChange(gs *gsv1.OpenGaussCluster) error 
 		}
 
 		if primaryPodName == "" {
-			primary, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, value.Name)
+			primaryPodName, err = r.K8sClient.GetPrimaryPodName(gs)
 			if err != nil {
-				return err
+				klog.Errorf("Get cluster state err %s", err)
 			}
-			primaryPodName = primary
 		}
 
 		if value.Name == primaryPodName {

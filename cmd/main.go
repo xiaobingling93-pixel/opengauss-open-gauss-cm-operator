@@ -59,6 +59,7 @@ func main() {
 	var probeAddr string
 	var concurrentReconcile string
 	var resyncTime time.Duration
+	var operatorName string
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "The address the metric endpoint binds to.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
@@ -66,12 +67,13 @@ func main() {
 			"Enabling this will ensure there is only one active controller manager.")
 	flag.StringVar(&concurrentReconcile, "max-concurrent-reconcile", "10", "The max concurrent reconcile count .")
 	flag.DurationVar(&resyncTime, "resyncTime", 60*time.Second, "Resync is the base frequency the informers are resynced. ")
+	flag.StringVar(&operatorName, "operator-name", "test-930", "The operator name.")
 	opts := zap.Options{
 		Development: true,
 	}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
-	controller.SetOperatorName("test-930")
+	controller.SetOperatorName(operatorName)
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 

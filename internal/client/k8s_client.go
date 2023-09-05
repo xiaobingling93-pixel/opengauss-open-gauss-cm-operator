@@ -390,86 +390,6 @@ func (k *K8sClient) DeletePv(pvName, namespace string) error {
 	return nil
 }
 
-func (k *K8sClient) GetPrimaryPodName(namespace string, targetName string) (string, error) {
-	sourceName, err := k.ExecCommand(namespace, util.Command(util.CommandGetPrimaryPodName), targetName)
-	sourceName = strings.TrimRight(sourceName, "\n")
-	return sourceName, err
-}
-
-// 获取集群状态
-// Normal：表示数据库实例可用，且数据有冗余备份。所有进程都在运行，主备关系正常。
-// Degraded：表示数据库实例可用，但数据没有冗余备份。
-// Unavailable：表示数据库实例不可用。
-func (k *K8sClient) GetClusterState(namespace, targetPodName string) (string, error) {
-	clusterState, err := k.ExecCommand(namespace, util.Command(util.CommandGetClusterState), targetPodName)
-	return clusterState, err
-}
-
-// 获取节点状态
-func (k *K8sClient) GetPodsState(namespace, targetPodName string) (map[string]string, error) {
-	podsStateStr, err := k.ExecCommand(namespace, util.Command(util.CommandGetPodsState), targetPodName)
-	podsState := make(map[string]string)
-	if err == nil {
-		var str1 []string
-		var str2 []string
-		str1 = strings.Split(podsStateStr, "\n")
-		for i := range str1 {
-			str2 = strings.Fields(str1[i])
-			podsState[str2[0]] = str2[1]
-		}
-	}
-	return podsState, err
-}
-
-// 遍历所有pod获取集群状态
-func (k *K8sClient) GetClusterStateByAllPod(gs *gsv1.OpenGaussCluster) (string, error) {
-	conditions := gs.Status.Conditions
-	if conditions == nil {
-		return "", nil
-	}
-
-	for i := range conditions {
-		stdout, stderr, err := k.ExecToPodThroughAPI(util.Command(util.CommandGetClusterState), util.ContainerNameGaussDb, conditions[i].Name, gs.Namespace, nil)
-		if err != nil {
-			return "", err
-		}
-
-		if stderr != "" || strings.Contains(stdout, "[ERR]") {
-			klog.Info(fmt.Sprintf("Node %s initialization not completed", conditions[i].Name))
-			continue
-		}
-
-		stdout = strings.TrimRight(stdout, "\n")
-		return stdout, nil
-	}
-
-	return "", nil
-}
-
-func (k *K8sClient) GetClusterMsg(gs *gsv1.OpenGaussCluster) (string, error) {
-	conditions := gs.Status.Conditions
-	if conditions == nil {
-		return "", nil
-	}
-
-	for i := range conditions {
-		stdout, stderr, err := k.ExecToPodThroughAPI(util.Command(util.CommandGetClusterMsg), util.ContainerNameGaussDb, conditions[i].Name, gs.Namespace, nil)
-		if err != nil {
-			return "", err
-		}
-
-		if stderr != "" || strings.Contains(stdout, "[ERR]") {
-			klog.Info(fmt.Sprintf("Node %s initialization not completed", conditions[i].Name))
-			continue
-		}
-
-		stdout = strings.TrimRight(stdout, "\n")
-		return stdout, nil
-	}
-
-	return "", nil
-}
-
 func (k *K8sClient) ExecCommand(namespace string, command []string, targetName string) (string, error) {
 	stdout, stderr, err := k.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, namespace, nil)
 	if err != nil || (stderr != "") || strings.Contains(stdout, "[ERR]") {
@@ -557,4 +477,88 @@ func (k *K8sClient) ExecToPodThroughAPI(command []string, containerName, podName
 	}
 
 	return stdout.String(), stderr.String(), nil
+}
+
+func (k *K8sClient) GetPrimaryPodName(gs *gsv1.OpenGaussCluster) (string, error) {
+
+	clusterMap, err := k.ClusterMsgConvertToMap(gs)
+	if err != nil {
+		return "", err
+	}
+
+	for key, value := range clusterMap {
+		if value == "Primary" && !strings.Contains(key, "cms") {
+			return key, nil
+		}
+	}
+	return "", util.ReturnError("Primary pod name is nil", nil)
+
+}
+
+// 获取集群状态
+// Normal：表示数据库实例可用，且数据有冗余备份。所有进程都在运行，主备关系正常。
+// Degraded：表示数据库实例可用，但数据没有冗余备份。
+// Unavailable：表示数据库实例不可用。
+func (k *K8sClient) GetClusterState(namespace, targetPodName string) (string, error) {
+	clusterState, err := k.ExecCommand(namespace, util.Command(util.CommandGetClusterState), targetPodName)
+	return clusterState, err
+}
+
+// 获取cm_ctl query -Cv信息
+func (k *K8sClient) GetClusterMsg(gs *gsv1.OpenGaussCluster) (string, error) {
+	conditions := gs.Status.Conditions
+	if conditions == nil {
+		return "", util.ReturnError("conditions is nil", nil)
+	}
+
+	for i := range conditions {
+		stdout, stderr, err := k.ExecToPodThroughAPI(util.Command(util.CommandGetClusterMsg), util.ContainerNameGaussDb, conditions[i].Name, gs.Namespace, nil)
+		if err != nil {
+			return "", err
+		}
+
+		if stderr != "" || strings.Contains(stdout, "[ERR]") {
+			klog.Info(fmt.Sprintf("Node %s initialization not completed", conditions[i].Name))
+			continue
+		}
+
+		stdout = strings.TrimRight(stdout, "\n")
+		return stdout, nil
+	}
+
+	return "", nil
+}
+
+func (k *K8sClient) ClusterMsgConvertToMap(gs *gsv1.OpenGaussCluster) (map[string]string, error) {
+	clusterMsgMap := map[string]string{}
+	msg, err := k.GetClusterMsg(gs)
+	if err != nil {
+		klog.Error("cm_ctl query -Cv error ：", err)
+		return clusterMsgMap, err
+	}
+
+	msgArr := strings.Split(msg, "\n")
+	for _, msg := range msgArr {
+		// CMServer State
+		cmsName := gs.Name + "-cms"
+		if strings.Contains(msg, cmsName) {
+			clusterMsgMap[strings.Fields(msg)[1]] = strings.Fields(msg)[3]
+		}
+
+		// Cluster State
+		if strings.Contains(msg, "cluster_state") {
+			state := strings.Split(strings.Replace(msg, " ", "", -1), ":")[1]
+			clusterMsgMap["cluster_state"] = state
+		}
+
+		// Datanode State
+		dnName := gs.Name + "-0"
+		if strings.Contains(msg, dnName) {
+			split := strings.Split(msg, "|")
+			for _, nodeMsg := range split {
+				clusterMsgMap[strings.Fields(nodeMsg)[1]] = strings.Fields(nodeMsg)[4]
+			}
+		}
+	}
+	return clusterMsgMap, err
 }

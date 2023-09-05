@@ -10,12 +10,6 @@ func SetOperatorName(s string) {
 	OperatorName = s
 }
 
-//func BuildPredicate() builder.Predicates {
-//	var _ResourceLabelPredicate = &ResourceLabelPredicate{}
-//	predicate := builder.WithPredicates(_ResourceLabelPredicate)
-//	return predicate
-//}
-
 type ResourceLabelPredicate struct {
 }
 

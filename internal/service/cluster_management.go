@@ -23,9 +23,7 @@ import (
 var _ ClusterManagementInterface = &ClusterManagement{}
 
 type ClusterManagementInterface interface {
-	//ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
 	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
-	//UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 	MaintainClusterStatus(cluster *gsv1.OpenGaussCluster) error
 	DeleteDataAfterReleaseCluster(gs *gsv1.OpenGaussCluster) error
 }
@@ -64,7 +62,6 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 
 	if gs.Status.State == util.ClusterPhaseNone {
 		gsStatus.State = util.ClusterPhaseCreating
-		//gs.Status = *gsStatus
 		if err := r.updateOpenGaussClusterStatus(gs, gsStatus, nil); err != nil {
 			return err
 		}
@@ -73,8 +70,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 	if gs.Status.State != util.ClusterPhaseNone {
 		// 初始化权限
 		if err := r.initMsg(gs); err != nil {
-			klog.Error(err)
-			//return err
+			return err
 		}
 
 		// 备份、恢复、定时备份
@@ -112,12 +108,10 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 
 		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
 		//checkOpenGaussClusterStatus
-		clusterMsg, err := r.K8sClient.GetClusterMsg(gs)
+		clusterMsgMap, err := r.K8sClient.ClusterMsgConvertToMap(gs)
 		if err != nil {
 			klog.Error(err)
 		}
-		// cm_ctl query -Cv信息转换
-		clusterMsgMap := util.GetClusterState(clusterMsg, gs)
 
 		gsClusterState := clusterMsgMap["cluster_state"]
 		ok := gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum
@@ -175,17 +169,20 @@ func (r *ClusterManagement) DeleteDataAfterReleaseCluster(gs *gsv1.OpenGaussClus
 func (r *ClusterManagement) initMsg(gs *gsv1.OpenGaussCluster) error {
 	state := gs.Status.State
 	if !gs.Spec.IsInit && state == "Running" {
+
 		// 获取主节点
-		primaryPodName, err := r.K8sClient.GetPrimaryPodName(gs.Namespace, getDbPodName(gs.Name, 0))
-		if err != nil || primaryPodName == "" {
-			klog.Errorf("Get Primary PodName err %s", err)
+		primaryPodName, err := r.K8sClient.GetPrimaryPodName(gs)
+		if primaryPodName == "" || err != nil {
+			klog.Errorf("Get Primary PodName err ", err)
 			return nil
 		}
+
 		// 在主节点执行初始化命令
 		_, err = r.K8sClient.ExecCommand(gs.Namespace, util.Command(util.GetInitCommand), primaryPodName)
 		if err != nil {
 			klog.Errorf("init err %s", err)
 		}
+
 		// 执行成功，init修改为true
 		if find := strings.Contains(err.Error(), "CREATE ROLE") || strings.Contains(err.Error(), "already exists"); find {
 			modifyGs := gs.DeepCopy()
@@ -199,25 +196,6 @@ func (r *ClusterManagement) initMsg(gs *gsv1.OpenGaussCluster) error {
 	return nil
 }
 
-// func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error {
-//
-//		// Reconcile Pvc/Pv
-//		if err := r.reconcilePvAndPvc(gs); err != nil {
-//			return err
-//		}
-//
-//		// Reconcile Service
-//		if err := r.reconcileAllTypeService(gs); err != nil {
-//			return err
-//		}
-//
-//		// Reconcile Pod
-//		if err := r.reconcileAllTypePod(gs); err != nil {
-//			return err
-//		}
-//
-//		return nil
-//	}
 func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
 	// Reconcile Pvc/Pv
@@ -241,6 +219,7 @@ func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaus
 
 	return nil
 }
+
 func (r *ClusterManagement) reconcileAllTypePodAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
 	architecture := gs.Spec.Architecture
@@ -261,11 +240,6 @@ func (r *ClusterManagement) reconcileAllTypePodAndStatus(gs *gsv1.OpenGaussClust
 	if err := r.reconcileExporterPod(gs); err != nil {
 		return err
 	}
-
-	/*	// update status
-		if err := r.updateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-			return err
-		}*/
 
 	return nil
 }
@@ -924,14 +898,14 @@ func NewVersionedDbPod(gs *gsv1.OpenGaussCluster, ordinal int) *v1.Pod {
 func setDbReadnessAndLivenes(dbpod *v1.Pod) {
 	for i, container := range dbpod.Spec.Containers {
 		if container.Name == util.ContainerNameGaussDb {
-			dbpod.Spec.Containers[i].ReadinessProbe = setReadness()
+			dbpod.Spec.Containers[i].ReadinessProbe = setReadiness()
 			dbpod.Spec.Containers[i].LivenessProbe = setLiveness()
 		}
 	}
 
 }
 
-func setReadness() *v1.Probe {
+func setReadiness() *v1.Probe {
 	return &v1.Probe{
 		ProbeHandler: v1.ProbeHandler{
 			Exec: &v1.ExecAction{
@@ -1714,11 +1688,6 @@ func MakePodCondition(pod *v1.Pod) *gsv1.OpenGaussPodCondition {
 
 func (r *ClusterManagement) updateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus, clusterMsgMap map[string]string) error {
 
-	/*	if gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum {
-			gsStatus.State = "Running"
-		} else {
-			gsStatus.State = "Error"
-		}*/
 	gsStatus.Replicas = gs.Spec.DataNodeNum
 
 	recordPodIp(gs, gsStatus)

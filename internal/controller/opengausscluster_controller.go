@@ -85,6 +85,7 @@ func (r *OpenGaussClusterReconciler) Reconcile(ctx context.Context, request ctrl
 	}
 	return reconcile.Result{}, nil
 }
+
 func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluster) error {
 
 	// Skip manual maintenance

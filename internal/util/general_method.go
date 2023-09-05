@@ -161,31 +161,3 @@ func ReadFile(fileName string) (error, string) {
 	}
 	return nil, string(context)
 }
-
-func GetClusterState(msg string, gs *gsv1.OpenGaussCluster) map[string]string {
-	clusterMsgMap := map[string]string{}
-	msgArr := strings.Split(msg, "\n")
-	for _, msg := range msgArr {
-		// CMServer State
-		cmsName := gs.Name + "-cms"
-		if strings.Contains(msg, cmsName) {
-			clusterMsgMap[strings.Fields(msg)[1]] = strings.Fields(msg)[3]
-		}
-
-		// Cluster State
-		if strings.Contains(msg, "cluster_state") {
-			state := strings.Split(strings.Replace(msg, " ", "", -1), ":")[1]
-			clusterMsgMap["cluster_state"] = state
-		}
-
-		// Datanode State
-		dnName := gs.Name + "-0"
-		if strings.Contains(msg, dnName) {
-			split := strings.Split(msg, "|")
-			for _, nodeMsg := range split {
-				clusterMsgMap[strings.Fields(nodeMsg)[1]] = strings.Fields(nodeMsg)[4]
-			}
-		}
-	}
-	return clusterMsgMap
-}
