@@ -138,6 +138,7 @@ type OpenGaussPodCondition struct {
 	NodeName string      `json:"nodeName,omitempty"`
 	NodeIp   string      `json:"nodeIp,omitempty"`
 	Phase    v1.PodPhase `json:"phase,omitempty"`
+	State    string      `json:"state,omitempty"`
 	Message  string      `json:"message,omitempty"`
 }
 

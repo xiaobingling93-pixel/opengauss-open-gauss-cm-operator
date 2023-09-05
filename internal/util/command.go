@@ -51,6 +51,10 @@ const CommandGetPrimaryPodName = "su - omm -c \"" +
 const CommandGetClusterState = "su - omm -c \"" +
 	"cm_ctl query -Cv|grep 'cluster_state'\"|awk '{print $3}'"
 
+// 获取cm_ctl query -Cv信息
+const CommandGetClusterMsg = "su - omm -c \"" +
+	"cm_ctl query -Cv\""
+
 // 获取所有节点状态
 const CommandGetPodsState = "su - omm -c \"" +
 	"cm_ctl query -Cv|sed -n '20p'|tr '|' '\\n'\"|awk '{print $2,$6}'"

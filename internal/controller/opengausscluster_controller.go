@@ -107,11 +107,6 @@ func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager, options 
 	return ctrl.NewControllerManagedBy(mgr).
 		WithOptions(options).
 		For(&gsv1.OpenGaussCluster{}).
-		Owns(&v1.Pod{}).
-		Owns(&v1.Service{}).
-		Owns(&v1.PersistentVolumeClaim{}).
-		Owns(&v1.PersistentVolume{}).
-		Owns(&v1.ConfigMap{}).
 		Watches(&source.Kind{Type: &v1.Pod{}}, handler.Funcs{
 			CreateFunc:  nil,
 			UpdateFunc:  PodUpdateHandler,

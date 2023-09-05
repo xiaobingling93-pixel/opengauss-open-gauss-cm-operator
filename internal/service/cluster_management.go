@@ -23,9 +23,9 @@ import (
 var _ ClusterManagementInterface = &ClusterManagement{}
 
 type ClusterManagementInterface interface {
-	ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
+	//ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error
 	ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
-	UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
+	//UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error
 	MaintainClusterStatus(cluster *gsv1.OpenGaussCluster) error
 	DeleteDataAfterReleaseCluster(gs *gsv1.OpenGaussCluster) error
 }
@@ -65,7 +65,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 	if gs.Status.State == util.ClusterPhaseNone {
 		gsStatus.State = util.ClusterPhaseCreating
 		//gs.Status = *gsStatus
-		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+		if err := r.updateOpenGaussClusterStatus(gs, gsStatus, nil); err != nil {
 			return err
 		}
 		return nil
@@ -100,7 +100,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			klog.Error(err)
 			//return err
 		}
-		// 扩缩容
+		// 资源规格调整
 		if err := r.resourceAdjust.ClusterResourceChange(gs); err != nil {
 			klog.Error(err)
 		}
@@ -112,10 +112,14 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 
 		//获取集群状态和节点状态，如果ready个数相等 && 集群状态正常，设置guass集群状态 running
 		//checkOpenGaussClusterStatus
-		gsClusterState, err := r.K8sClient.GetClusterStateByAllPod(gs)
+		clusterMsg, err := r.K8sClient.GetClusterMsg(gs)
 		if err != nil {
 			klog.Error(err)
 		}
+		// cm_ctl query -Cv信息转换
+		clusterMsgMap := util.GetClusterState(clusterMsg, gs)
+
+		gsClusterState := clusterMsgMap["cluster_state"]
 		ok := gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum
 		if ok && gsClusterState == util.OpenGaussRunningState {
 			gsStatus.State = util.ClusterPhaseRunning
@@ -124,7 +128,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			if gs.Status.State == util.ClusterPhaseRunning {
 				gsStatus.State = util.ClusterPhaseReconciling
 				//10s 增加1次 reconcile
-				r.UpdateOpenGaussClusterStatus(gs, gsStatus)
+				r.updateOpenGaussClusterStatus(gs, gsStatus, clusterMsgMap)
 				return util.ReturnError("集群处于更新中，请等待... ...", nil)
 			}
 			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
@@ -132,7 +136,7 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			}
 		}
 
-		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+		if err := r.updateOpenGaussClusterStatus(gs, gsStatus, clusterMsgMap); err != nil {
 			return err
 		}
 		return nil
@@ -195,25 +199,25 @@ func (r *ClusterManagement) initMsg(gs *gsv1.OpenGaussCluster) error {
 	return nil
 }
 
-func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error {
-
-	// Reconcile Pvc/Pv
-	if err := r.reconcilePvAndPvc(gs); err != nil {
-		return err
-	}
-
-	// Reconcile Service
-	if err := r.reconcileAllTypeService(gs); err != nil {
-		return err
-	}
-
-	// Reconcile Pod
-	if err := r.reconcileAllTypePod(gs); err != nil {
-		return err
-	}
-
-	return nil
-}
+// func (r *ClusterManagement) ReconcileOpenGaussCluster(gs *gsv1.OpenGaussCluster) error {
+//
+//		// Reconcile Pvc/Pv
+//		if err := r.reconcilePvAndPvc(gs); err != nil {
+//			return err
+//		}
+//
+//		// Reconcile Service
+//		if err := r.reconcileAllTypeService(gs); err != nil {
+//			return err
+//		}
+//
+//		// Reconcile Pod
+//		if err := r.reconcileAllTypePod(gs); err != nil {
+//			return err
+//		}
+//
+//		return nil
+//	}
 func (r *ClusterManagement) ReconcileOpenGaussClusterAndStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
 
 	// Reconcile Pvc/Pv
@@ -259,7 +263,7 @@ func (r *ClusterManagement) reconcileAllTypePodAndStatus(gs *gsv1.OpenGaussClust
 	}
 
 	/*	// update status
-		if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+		if err := r.updateOpenGaussClusterStatus(gs, gsStatus); err != nil {
 			return err
 		}*/
 
@@ -288,10 +292,10 @@ func (r *ClusterManagement) reconcileAllTypePod(gs *gsv1.OpenGaussCluster) error
 		return err
 	}
 
-	// update status
-	if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {
-		return err
-	}
+	//// update status
+	//if err := r.updateOpenGaussClusterStatus(gs, gsStatus); err != nil {
+	//	return err
+	//}
 
 	return nil
 }
@@ -1708,7 +1712,7 @@ func MakePodCondition(pod *v1.Pod) *gsv1.OpenGaussPodCondition {
 	}
 }
 
-func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus) error {
+func (r *ClusterManagement) updateOpenGaussClusterStatus(gs *gsv1.OpenGaussCluster, gsStatus *gsv1.OpenGaussClusterStatus, clusterMsgMap map[string]string) error {
 
 	/*	if gsStatus.CurrentReplicas == *gs.Spec.DataNodeNum {
 			gsStatus.State = "Running"
@@ -1718,6 +1722,8 @@ func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussClust
 	gsStatus.Replicas = gs.Spec.DataNodeNum
 
 	recordPodIp(gs, gsStatus)
+
+	echoNodeState(gsStatus, clusterMsgMap)
 
 	// 判断数据是否有变动
 	if reflect.DeepEqual(gs.Status, *gsStatus) {
@@ -1729,4 +1735,17 @@ func (r *ClusterManagement) UpdateOpenGaussClusterStatus(gs *gsv1.OpenGaussClust
 	}
 
 	return nil
+}
+
+func echoNodeState(gsStatus *gsv1.OpenGaussClusterStatus, clusterMsgMap map[string]string) {
+	if clusterMsgMap == nil {
+		return
+	}
+
+	for i, condition := range gsStatus.CmsConditions {
+		gsStatus.CmsConditions[i].State = clusterMsgMap[condition.Name]
+	}
+	for i, condition := range gsStatus.Conditions {
+		gsStatus.Conditions[i].State = clusterMsgMap[condition.Name]
+	}
 }

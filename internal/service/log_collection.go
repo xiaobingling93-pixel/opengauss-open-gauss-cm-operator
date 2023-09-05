@@ -77,7 +77,7 @@ func newFluentdConfigMap() (error, *v1.ConfigMap) {
 	var err error
 
 	fileName := "customConfig\\configmap\\fluentd.conf"
-	err, data[util.SubPathFluentd] = readFile(fileName)
+	err, data[util.SubPathFluentd] = util.ReadFile(fileName)
 
 	if err != nil {
 		return err, nil

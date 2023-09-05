@@ -446,6 +446,30 @@ func (k *K8sClient) GetClusterStateByAllPod(gs *gsv1.OpenGaussCluster) (string, 
 	return "", nil
 }
 
+func (k *K8sClient) GetClusterMsg(gs *gsv1.OpenGaussCluster) (string, error) {
+	conditions := gs.Status.Conditions
+	if conditions == nil {
+		return "", nil
+	}
+
+	for i := range conditions {
+		stdout, stderr, err := k.ExecToPodThroughAPI(util.Command(util.CommandGetClusterMsg), util.ContainerNameGaussDb, conditions[i].Name, gs.Namespace, nil)
+		if err != nil {
+			return "", err
+		}
+
+		if stderr != "" || strings.Contains(stdout, "[ERR]") {
+			klog.Info(fmt.Sprintf("Node %s initialization not completed", conditions[i].Name))
+			continue
+		}
+
+		stdout = strings.TrimRight(stdout, "\n")
+		return stdout, nil
+	}
+
+	return "", nil
+}
+
 func (k *K8sClient) ExecCommand(namespace string, command []string, targetName string) (string, error) {
 	stdout, stderr, err := k.ExecToPodThroughAPI(command, util.ContainerNameGaussDb, targetName, namespace, nil)
 	if err != nil || (stderr != "") || strings.Contains(stdout, "[ERR]") {
