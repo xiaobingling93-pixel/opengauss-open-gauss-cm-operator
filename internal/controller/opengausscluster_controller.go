@@ -22,6 +22,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
@@ -39,6 +40,7 @@ import (
 type OpenGaussClusterReconciler struct {
 	K8sClient         customClient.K8sClient
 	Scheme            *runtime.Scheme
+	Record            record.EventRecorder
 	clusterManagement service.ClusterManagementInterface
 }
 
@@ -104,7 +106,7 @@ func (r *OpenGaussClusterReconciler) reconcileOpenGauss(gs *gsv1.OpenGaussCluste
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *OpenGaussClusterReconciler) SetupWithManager(mgr ctrl.Manager, options controller.Options) error {
-	r.clusterManagement = service.NewClusterManagement(r.K8sClient)
+	r.clusterManagement = service.NewClusterManagement(r.K8sClient, r.Record)
 	return ctrl.NewControllerManagedBy(mgr).
 		WithOptions(options).
 		For(&gsv1.OpenGaussCluster{}).

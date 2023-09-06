@@ -42,7 +42,7 @@ func (r ResourceLabelPredicate) Generic(event event.GenericEvent) bool {
 }
 
 func ContainsLabel(m map[string]string) bool {
-	if m["ogc-operator-name"] == OperatorName {
+	if m["operator-name"] == OperatorName {
 		return true
 	}
 	return false

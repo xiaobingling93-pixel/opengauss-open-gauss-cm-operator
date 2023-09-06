@@ -106,6 +106,7 @@ const (
 	TransferUsername        = "root"
 	TransferPassword        = "test#123"
 	EnvNameInstanceIp       = "instanceIp"
+	TTLSecondsAfterFinished = 120
 )
 
 // backup

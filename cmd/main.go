@@ -56,18 +56,22 @@ func init() {
 func main() {
 	var metricsAddr string
 	var enableLeaderElection bool
+	var leaderNamespace string
 	var probeAddr string
 	var concurrentReconcile string
-	var resyncTime time.Duration
+	var reSyncTime time.Duration
 	var operatorName string
+
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "The address the metric endpoint binds to.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
+	flag.StringVar(&leaderNamespace, "leader-namespace", "kube-system", "The lease lock resource namespace.")
 	flag.StringVar(&concurrentReconcile, "max-concurrent-reconcile", "10", "The max concurrent reconcile count .")
-	flag.DurationVar(&resyncTime, "resyncTime", 60*time.Second, "Resync is the base frequency the informers are resynced. ")
+	flag.DurationVar(&reSyncTime, "re-sync-time", 60*time.Second, "Resync is the base frequency the informers are resynced. ")
 	flag.StringVar(&operatorName, "operator-name", "test-930", "The operator name.")
+
 	opts := zap.Options{
 		Development: true,
 	}
@@ -78,15 +82,16 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
-		Scheme:                 scheme,
-		MetricsBindAddress:     metricsAddr,
-		Port:                   9443,
-		HealthProbeBindAddress: probeAddr,
-		LeaderElection:         enableLeaderElection,
-		LeaderElectionID:       "8a6f4dfa.gaussdb.middleware.cmos.cn",
+		Scheme:                  scheme,
+		MetricsBindAddress:      metricsAddr,
+		Port:                    9443,
+		HealthProbeBindAddress:  probeAddr,
+		LeaderElection:          enableLeaderElection,
+		LeaderElectionID:        operatorName,
+		LeaderElectionNamespace: leaderNamespace,
 		NewCache: cache.BuilderWithOptions(cache.Options{
 			Scheme: scheme,
-			Resync: &resyncTime,
+			Resync: &reSyncTime,
 		}),
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
@@ -111,6 +116,7 @@ func main() {
 	if err = (&controller.OpenGaussClusterReconciler{
 		K8sClient: customClient.NewK8sClient(mgr.GetClient(), mgr.GetConfig()),
 		Scheme:    mgr.GetScheme(),
+		Record:    mgr.GetEventRecorderFor("openGauss"),
 	}).SetupWithManager(mgr, crtlOptions); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "OpenGaussCluster")
 		os.Exit(1)

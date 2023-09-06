@@ -9,6 +9,7 @@ import (
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/klog/v2"
 	gsv1 "openGauss-operator/api/v1"
 	customClient "openGauss-operator/internal/client"
@@ -30,6 +31,7 @@ type ClusterManagementInterface interface {
 
 type ClusterManagement struct {
 	K8sClient          customClient.K8sClient
+	Record             record.EventRecorder
 	switchover         SwitchoverInterface
 	resourceAdjust     ResourceAdjustInterface
 	backupRecovery     BackupRecoveryInterface
@@ -38,11 +40,12 @@ type ClusterManagement struct {
 	logCollection      LogCollectionInterface
 }
 
-func NewClusterManagement(client customClient.K8sClient) ClusterManagementInterface {
+func NewClusterManagement(client customClient.K8sClient, record record.EventRecorder) ClusterManagementInterface {
 	switchover := NewSwitchover(client)
 	resourceAdjust := NewResourceAdjust(client, switchover)
 	return &ClusterManagement{
 		K8sClient:          client,
+		Record:             record,
 		switchover:         switchover,
 		resourceAdjust:     resourceAdjust,
 		backupRecovery:     NewBackupRecovery(client),
@@ -122,7 +125,11 @@ func (r *ClusterManagement) MaintainClusterStatus(gs *gsv1.OpenGaussCluster) err
 			if gs.Status.State == util.ClusterPhaseRunning {
 				gsStatus.State = util.ClusterPhaseReconciling
 				//10s 增加1次 reconcile
-				r.updateOpenGaussClusterStatus(gs, gsStatus, clusterMsgMap)
+				if err := r.updateOpenGaussClusterStatus(gs, gsStatus, clusterMsgMap); err != nil {
+					klog.Error(err)
+				}
+				// 打印状态异常事件
+				r.Record.Event(gs, v1.EventTypeWarning, "ClusterStatusAbnormal", "openGauss Cluster Status abnormal")
 				return util.ReturnError("集群处于更新中，请等待... ...", nil)
 			}
 			if err := r.UpdateOpenGaussClusterStatus(gs, gsStatus); err != nil {

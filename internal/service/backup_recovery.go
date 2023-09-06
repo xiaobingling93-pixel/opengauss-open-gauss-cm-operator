@@ -739,14 +739,17 @@ func (r *BackupRecovery) dealManualBackupStatus(job *v1.Job) (string, error) {
 func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
 	ordinal, _ := util.GetPodOrdinal(bd.PodName)
 	backoffLimit := int32(util.BackoffLimit)
+	ttl := int32(util.TTLSecondsAfterFinished)
 	return &v1.Job{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getManualRecoveryJobName(bd.PodName),
 			Namespace:       br.Namespace,
+			Labels:          br.Labels,
 			OwnerReferences: util.MakeBrOwnerRef(br),
 		},
 		Spec: v1.JobSpec{
-			BackoffLimit: &backoffLimit,
+			TTLSecondsAfterFinished: &ttl,
+			BackoffLimit:            &backoffLimit,
 			Template: coreV1.PodTemplateSpec{
 				Spec: coreV1.PodSpec{
 					Volumes: []coreV1.Volume{
@@ -770,16 +773,19 @@ func (r *BackupRecovery) newRecoveryJob(br *gsv1.OpenGaussBackupRecovery, bd gsv
 }
 
 func (r *BackupRecovery) newBackupJob(br *gsv1.OpenGaussBackupRecovery, bd gsv1.BrData) *v1.Job {
+	ttl := int32(util.TTLSecondsAfterFinished)
 	ordinal, _ := util.GetPodOrdinal(bd.PodName)
 	backoffLimit := int32(util.BackoffLimit)
 	return &v1.Job{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:            getManualBackupJobName(bd.PodName),
 			Namespace:       br.Namespace,
+			Labels:          br.Labels,
 			OwnerReferences: util.MakeBrOwnerRef(br),
 		},
 		Spec: v1.JobSpec{
-			BackoffLimit: &backoffLimit,
+			TTLSecondsAfterFinished: &ttl,
+			BackoffLimit:            &backoffLimit,
 			Template: coreV1.PodTemplateSpec{
 				Spec: coreV1.PodSpec{
 					Volumes: []coreV1.Volume{
