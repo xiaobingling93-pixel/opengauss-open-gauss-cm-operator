@@ -514,7 +514,8 @@ func (k *K8sClient) GetClusterMsg(gs *gsv1.OpenGaussCluster) (string, error) {
 	for i := range conditions {
 		stdout, stderr, err := k.ExecToPodThroughAPI(util.Command(util.CommandGetClusterMsg), util.ContainerNameGaussDb, conditions[i].Name, gs.Namespace, nil)
 		if err != nil {
-			return "", err
+			klog.Info(fmt.Sprintf("Execute command exception through pod %s ", conditions[i].Name), err)
+			continue
 		}
 
 		if stderr != "" || strings.Contains(stdout, "[ERR]") {

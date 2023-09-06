@@ -609,7 +609,7 @@ func (r *ClusterManagement) reconcilePvc(gs *gsv1.OpenGaussCluster) error {
 
 	replicaCount := int(*gs.Spec.DataNodeNum)
 	dbReplicas := make([]*v1.PersistentVolumeClaim, replicaCount)
-	cmsReplicas := make([]*v1.PersistentVolumeClaim, replicaCount)
+	cmsReplicas := make([]*v1.PersistentVolumeClaim, util.CmsPodNum)
 
 	// Proofread data
 	for i := range pvcList {
