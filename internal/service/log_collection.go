@@ -9,6 +9,7 @@ import (
 	"k8s.io/klog/v2"
 	customClient "openGauss-operator/internal/client"
 	"openGauss-operator/internal/util"
+	"path"
 	"strings"
 )
 
@@ -76,7 +77,8 @@ func newFluentdConfigMap() (error, *v1.ConfigMap) {
 	data := map[string]string{}
 	var err error
 
-	fileName := "customConfig\\configmap\\fluentd.conf"
+	fileName := path.Join("customConfig", "configmap",
+		"fluentd.conf")
 	err, data[util.SubPathFluentd] = util.ReadFile(fileName)
 
 	if err != nil {
