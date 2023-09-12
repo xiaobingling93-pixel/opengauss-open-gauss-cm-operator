@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opengauss-operator
+  namespace: kube-system
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: opengauss-operator
+  template:
+    metadata:
+      labels:
+        app: opengauss-operator
+    spec:
+      containers:
+      - command:
+        - /opengauss_operator
+        - -operator-name=test-930
+        - -leader-elect=true
+        image: k8s-deploy/opengauss-operator:v5.0.0-20230930
+        name: operator
+        resources:
+          limits:
+            cpu: 4
+            memory: 8Gi
+          requests:
+            cpu: 1
+            memory: 1Gi

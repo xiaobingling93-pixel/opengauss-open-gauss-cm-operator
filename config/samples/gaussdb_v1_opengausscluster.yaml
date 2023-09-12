@@ -2,37 +2,34 @@ apiVersion: gaussdb.gaussdb.middleware.cmos.cn/v1
 kind: OpenGaussCluster
 metadata:
   labels:
-    cmos.cn/ogcName: ${openGaussClusterName}
-  annotations:
-    ${key}: ${value}
+    operator-name: test-930
   name: opengausscluster-sample
-  namespace: ${namespace}
+  namespace: default
 spec:
   # 部署架构
-  architecture: split/merge
+  architecture: split
   # 网络类型
-  networkType: overlay/underlay
+  networkType: overlay
   # 数据节点数量
-  dataNodeNum: ${num}
-  # 人工维护
-  maintenance: false/true
+  dataNodeNum: 3
   # 镜像
   images:
-    gaussDB: ${gaussDB}
-    gaussExporter: ${gaussExporter}
+    gaussDB: k8s-deploy/opengauss-container:v20230930
+    gaussExporter: k8s-deploy/opengauss-exporter:v20230930
+    gaussBackupRecovery: k8s-deploy/opengauss-backup:v20230930
   # gaussDB 资源规格
   dbResources:
     limits:
-      cpu: ${cpu}
-      memory: ${memory}
+      cpu: 4
+      memory: 16G
     requests:
-      cpu: ${cpu}
-      memory: ${memory}
+      cpu: 4
+      memory: 16G
   # gaussDB 存储模板
   dbStorage:
     # 存储类型
-    storageType: localstorage/sharestorage/mix
-    storageClassName: ${storageClassName}
-    diskCapacity: ${capacity}
+    storageType: local
+    storageClassName: local-storage
+    diskCapacity: 100Gi
   #暴露端口,overlay模式下指的是起始端口
   ports: 30000
