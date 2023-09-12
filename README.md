@@ -67,10 +67,10 @@ nodeAffinity:
  required:
   nodeSelectorTerms:
   - matchExpressions:
-   - key: kubernetes.io/hostname
-     operator: In
-     values:
-     - ly-xjf-r020301-gyt
+    - key: kubernetes.io/hostname
+      operator: In
+      values:
+      - ly-xjf-r020301-gyt
 ```
 
  
@@ -498,7 +498,7 @@ kubectl get ogc -n cmdb  zhengxin-test -oyaml
 
 声明节点驱逐
 
-```shell
+```yaml
 apiVersion: gaussdb.gaussdb.middleware.cmos.cn/v1
 kind: OpenGaussCluster
 metadata:
@@ -529,7 +529,7 @@ kubectl get ogc -n cmdb zhengxin-test -oyaml
 
 声明资源规格调整
 
-```shell
+```yaml
 apiVersion: gaussdb.gaussdb.middleware.cmos.cn/v1
 kind: OpenGaussCluster
 metadata:
@@ -628,13 +628,13 @@ kubectl delete -f zhengxin-test.yaml
 查看资源对象，已被删除
 
 ```
-kubectl get ogc -n cmdb | grep new-test
+kubectl get ogc -n cmdb | grep zhengxin-test
 
-kubectl get service -n cmdb  | grep new-test
+kubectl get service -n cmdb  | grep zhengxin-test
 
-kubectl get pvc -n cmdb  | grep new-test
+kubectl get pvc -n cmdb  | grep zhengxin-test
 
-kubectl get pod -n cmdb | grep new-test
+kubectl get pod -n cmdb | grep zhengxin-test
 ```
 
 查看持久化数据，数据被清理
